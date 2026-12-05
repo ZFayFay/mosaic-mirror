@@ -1,0 +1,56 @@
+1/4 asking the museum API for candidates
+  Painting                 hue   0- 30: 311
+  Painting                 hue  30- 60: 1000
+  Painting                 hue  60- 90: 55
+  Painting                 hue  90-120: 11
+  Painting                 hue 120-150: 10
+  Painting                 hue 150-180: 25
+  Painting                 hue 180-210: 92
+  Painting                 hue 210-240: 53
+  Painting                 hue 240-270: 5
+  Painting                 hue 270-300: 3
+  Painting                 hue 300-330: 4
+  Painting                 hue 330-360: 36
+  Print                    hue   0- 30: 300
+  Print                    hue  30- 60: 300
+  Print                    hue  60- 90: 90
+  Print                    hue  90-120: 5
+  Print                    hue 120-150: 7
+  Print                    hue 150-180: 47
+  Print                    hue 180-210: 300
+  Print                    hue 210-240: 75
+  Print                    hue 240-270: 2
+  Print                    hue 270-300: 1
+  Print                    hue 300-330: 0
+  Print                    hue 330-360: 158
+  Textile                  hue   0- 30: 150
+  Textile                  hue  30- 60: 150
+  Textile                  hue  60- 90: 33
+  Textile                  hue  90-120: 1
+  Textile                  hue 120-150: 1
+  Textile                  hue 150-180: 12
+  Textile                  hue 180-210: 150
+  Textile                  hue 210-240: 89
+  Textile                  hue 240-270: 7
+  Textile                  hue 270-300: 2
+  Textile                  hue 300-330: 5
+  Textile                  hue 330-360: 150
+  Drawing and Watercolor   hue   0- 30: 150
+  Drawing and Watercolor   hue  30- 60: 150
+  Drawing and Watercolor   hue  60- 90: 28
+  Drawing and Watercolor   hue  90-120: 5
+  Drawing and Watercolor   hue 120-150: 7
+  Drawing and Watercolor   hue 150-180: 13
+  Drawing and Watercolor   hue 180-210: 80
+  Drawing and Watercolor   hue 210-240: 82
+  Drawing and Watercolor   hue 240-270: 5
+  Drawing and Watercolor   hue 270-300: 1
+  Drawing and Watercolor   hue 300-330: 1
+  Drawing and Watercolor   hue 330-360: 61
+    3923 candidates
+2/4 downloading 3600 thumbnails and 130 targets
+    3599 thumbnails, 127 targets
+3/4 cropping tiles and measuring colours
+4/4 writing atlas, credits and targets
+done: 2048 tiles, 100 targets, atlas 4096x2048
+exit 0

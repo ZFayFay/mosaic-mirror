@@ -1,0 +1,8 @@
+numpy
+pillow
+# experiment and tests
+scikit-image
+pytest
+playwright
+# live window in Python (optional)
+# opencv-python

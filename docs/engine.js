@@ -1,0 +1,172 @@
+// Mosaic engine for the browser. Same steps as mosaic/core.py, so the two can be checked against each other.
+// No DOM here: tests/engine_check.mjs runs this file in Node.
+
+export const MAX_LEVEL = 2;        // level 0 = 1 fine cell, level 1 = 2x2, level 2 = 4x4
+export const LUT_BINS = 32;        // colour lookup table: 32 x 32 x 32 RGB bins
+export const TOP_K = 8;            // candidates kept per slot
+export const PENALTY_RADIUS = 2;   // repeat penalty looks this many fine cells around a slot
+export const HYSTERESIS = 3.0;     // CIELAB units a new tile must win by to replace last frame's tile
+
+// sRGB (0-255) to CIELAB, D65 white. Writes 3 numbers into out at offset o.
+export function rgb2lab(r, g, b, out, o) {
+  r /= 255; g /= 255; b /= 255;
+  r = r > 0.04045 ? Math.pow((r + 0.055) / 1.055, 2.4) : r / 12.92;
+  g = g > 0.04045 ? Math.pow((g + 0.055) / 1.055, 2.4) : g / 12.92;
+  b = b > 0.04045 ? Math.pow((b + 0.055) / 1.055, 2.4) : b / 12.92;
+  let x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+  let y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+  let z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
+  const e = 216 / 24389, k = 24389 / 27;
+  x = x > e ? Math.cbrt(x) : (k * x + 16) / 116;
+  y = y > e ? Math.cbrt(y) : (k * y + 16) / 116;
+  z = z > e ? Math.cbrt(z) : (k * z + 16) / 116;
+  out[o] = 116 * y - 16; out[o + 1] = 500 * (x - y); out[o + 2] = 200 * (y - z);
+}
+
+// For every RGB bin, the k tiles nearest (in CIELAB) to the bin's centre.
+export function buildLut(tileLab, n, k = TOP_K, bins = LUT_BINS) {
+  k = Math.min(k, n);
+  const lut = new Uint16Array(bins * bins * bins * k);
+  const step = 256 / bins, c = new Float64Array(3);
+  const bestD = new Float64Array(k), bestI = new Int32Array(k);
+  let p = 0;
+  for (let r = 0; r < bins; r++) for (let g = 0; g < bins; g++) for (let b = 0; b < bins; b++) {
+    rgb2lab((r + 0.5) * step, (g + 0.5) * step, (b + 0.5) * step, c, 0);
+    bestD.fill(Infinity);
+    for (let t = 0; t < n; t++) {
+      const dl = tileLab[3 * t] - c[0], da = tileLab[3 * t + 1] - c[1], db = tileLab[3 * t + 2] - c[2];
+      const d = dl * dl + da * da + db * db;
+      if (d < bestD[k - 1]) {                       // insert into the sorted short list
+        let j = k - 1;
+        while (j > 0 && bestD[j - 1] > d) { bestD[j] = bestD[j - 1]; bestI[j] = bestI[j - 1]; j--; }
+        bestD[j] = d; bestI[j] = t;
+      }
+    }
+    for (let j = 0; j < k; j++) lut[p++] = bestI[j];
+  }
+  return lut;
+}
+
+export class Engine {
+  // gw, gh: fine grid size (multiples of 4). tileRgb: mean colour of every tile, n * 3 numbers.
+  constructor(gw, gh, tileRgb) {
+    this.gw = gw; this.gh = gh;
+    this.n = tileRgb.length / 3;
+    this.k = Math.min(TOP_K, this.n);
+    this.tileLab = new Float64Array(this.n * 3);
+    for (let t = 0; t < this.n; t++) rgb2lab(tileRgb[3 * t], tileRgb[3 * t + 1], tileRgb[3 * t + 2], this.tileLab, 3 * t);
+    this.lut = buildLut(this.tileLab, this.n, this.k);
+    const cells = gw * gh;
+    this.index = new Uint8Array(cells * 4);        // per fine cell: tile id (2 bytes), level, 255
+    this.color = new Uint8Array(cells * 4);        // per fine cell: mean colour of its slot
+    this.owner = new Int32Array(cells);            // per fine cell: tile id (for the repeat penalty and for clicks)
+    this.slots = new Int32Array(cells * 3);        // x, y, level
+    this.tiles = new Int32Array(cells);
+    this.count = 0;
+    this.frame = 0;
+    // sums per level: r g b L a b L2 a2 b2
+    this.sum = [];
+    this.prevTile = []; this.prevStamp = []; this.wasSplit = [];
+    for (let lv = 0; lv <= MAX_LEVEL; lv++) {
+      const m = (gw >> lv) * (gh >> lv);
+      this.sum.push(new Float64Array(m * 9));
+      this.prevTile.push(new Int32Array(m).fill(-1));
+      this.prevStamp.push(new Int32Array(m).fill(-10));
+      this.wasSplit.push(new Uint8Array(m));
+    }
+    this._lab = new Float64Array(3); this._cd = new Float64Array(TOP_K); this._ci = new Int32Array(TOP_K);
+  }
+
+  resetMemory() { for (const p of this.prevStamp) p.fill(-10); for (const w of this.wasSplit) w.fill(0); }
+
+  // rgba: gw * gh * 4 bytes (one pixel per fine cell).
+  // opts: threshold (detail needed to split), penalty, hysteresis, splitStick (app-only: < 1 keeps split blocks split)
+  analyze(rgba, { threshold = 9, penalty = true, hysteresis = true, splitStick = 1 } = {}) {
+    const { gw, gh, sum } = this;
+    this.frame++;
+    // 1. level 0: colour and CIELAB of every fine cell
+    const s0 = sum[0], lab = this._lab;
+    for (let i = 0, n = gw * gh; i < n; i++) {
+      const r = rgba[4 * i], g = rgba[4 * i + 1], b = rgba[4 * i + 2], o = 9 * i;
+      rgb2lab(r, g, b, lab, 0);
+      s0[o] = r; s0[o + 1] = g; s0[o + 2] = b;
+      s0[o + 3] = lab[0]; s0[o + 4] = lab[1]; s0[o + 5] = lab[2];
+      s0[o + 6] = lab[0] * lab[0]; s0[o + 7] = lab[1] * lab[1]; s0[o + 8] = lab[2] * lab[2];
+    }
+    // 2. coarser levels: add up the four children
+    for (let lv = 1; lv <= MAX_LEVEL; lv++) {
+      const w = gw >> lv, h = gh >> lv, cw = gw >> (lv - 1), src = sum[lv - 1], dst = sum[lv];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const o = 9 * (y * w + x), a = 9 * (2 * y * cw + 2 * x), b = a + 9, c = a + 9 * cw, d = c + 9;
+        for (let j = 0; j < 9; j++) dst[o + j] = src[a + j] + src[b + j] + src[c + j] + src[d + j];
+      }
+    }
+    // 3. quadtree, in drawing order, choosing a tile for each slot as we go
+    this.count = 0;
+    this.owner.fill(-1);
+    this._opts = { threshold, penalty, hysteresis, splitStick };
+    const top = 1 << MAX_LEVEL;
+    for (let y = 0; y < gh; y += top) for (let x = 0; x < gw; x += top) this._visit(x, y, MAX_LEVEL);
+    return this.count;
+  }
+
+  _visit(x, y, lv) {
+    const s = 1 << lv, w = this.gw >> lv, bi = (y >> lv) * w + (x >> lv), o = 9 * bi, sm = this.sum[lv], cells = s * s;
+    if (lv > 0) {
+      // detail = RMS CIELAB distance of the fine cells to the block mean
+      let v = 0;
+      for (let j = 0; j < 3; j++) { const m = sm[o + 3 + j] / cells; v += sm[o + 6 + j] / cells - m * m; }
+      const detail = Math.sqrt(Math.max(0, v));
+      const thr = this._opts.threshold * (this.wasSplit[lv][bi] ? this._opts.splitStick : 1);
+      if (detail > thr) {
+        this.wasSplit[lv][bi] = 1;
+        const h = s >> 1;
+        this._visit(x, y, lv - 1); this._visit(x + h, y, lv - 1); this._visit(x, y + h, lv - 1); this._visit(x + h, y + h, lv - 1);
+        return;
+      }
+      this.wasSplit[lv][bi] = 0;
+    }
+    this._place(x, y, lv, sm[o] / cells, sm[o + 1] / cells, sm[o + 2] / cells, bi);
+  }
+
+  _place(x, y, lv, r, g, b, bi) {
+    const { gw, gh, k, tileLab, lut, owner, _lab: lab, _cd: cd, _ci: ci } = this;
+    const s = 1 << lv, B = LUT_BINS;
+    rgb2lab(r, g, b, lab, 0);
+    // candidates from the lookup table, re-ranked by true CIELAB distance (stable insertion sort)
+    const q = (Math.min(B - 1, Math.floor(r * B / 256)) * B + Math.min(B - 1, Math.floor(g * B / 256))) * B + Math.min(B - 1, Math.floor(b * B / 256));
+    for (let j = 0; j < k; j++) {
+      const t = lut[q * k + j];
+      const dl = tileLab[3 * t] - lab[0], da = tileLab[3 * t + 1] - lab[1], db = tileLab[3 * t + 2] - lab[2];
+      const d = Math.sqrt(dl * dl + da * da + db * db);
+      let i = j;
+      while (i > 0 && cd[i - 1] > d) { cd[i] = cd[i - 1]; ci[i] = ci[i - 1]; i--; }
+      cd[i] = d; ci[i] = t;
+    }
+    let pick = ci[0], pickD = cd[0];
+    if (this._opts.penalty) {
+      const R = Math.max(PENALTY_RADIUS, s), x0 = Math.max(0, x - R), x1 = Math.min(gw, x + s + R), y0 = Math.max(0, y - R), y1 = Math.min(gh, y + s + R);
+      for (let j = 0; j < k; j++) {
+        const t = ci[j];
+        let used = false;
+        for (let yy = y0; yy < y1 && !used; yy++) for (let xx = x0; xx < x1; xx++) if (owner[yy * gw + xx] === t) { used = true; break; }
+        if (!used) { pick = t; pickD = cd[j]; break; }
+      }
+    }
+    if (this._opts.hysteresis && this.prevStamp[lv][bi] === this.frame - 1) {
+      const p = this.prevTile[lv][bi];
+      const dl = tileLab[3 * p] - lab[0], da = tileLab[3 * p + 1] - lab[1], db = tileLab[3 * p + 2] - lab[2];
+      if (Math.sqrt(dl * dl + da * da + db * db) <= pickD + HYSTERESIS) pick = p;
+    }
+    this.prevTile[lv][bi] = pick; this.prevStamp[lv][bi] = this.frame;
+    const c = this.count++;
+    this.slots[3 * c] = x; this.slots[3 * c + 1] = y; this.slots[3 * c + 2] = lv; this.tiles[c] = pick;
+    const lo = pick & 255, hi = pick >> 8, rr = Math.round(r), gg = Math.round(g), bb = Math.round(b);
+    for (let yy = y; yy < y + s; yy++) for (let xx = x; xx < x + s; xx++) {
+      const i = yy * gw + xx, p4 = 4 * i;
+      owner[i] = pick;
+      this.index[p4] = lo; this.index[p4 + 1] = hi; this.index[p4 + 2] = lv; this.index[p4 + 3] = 255;
+      this.color[p4] = rr; this.color[p4 + 1] = gg; this.color[p4 + 2] = bb; this.color[p4 + 3] = 255;
+    }
+  }
+}

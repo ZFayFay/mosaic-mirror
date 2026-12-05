@@ -106,13 +106,29 @@ def unique_conditions(img: Image.Image, L: Library) -> dict:
     cost = core.pattern_cost(quarters, lib)
     idx = np.arange(len(slots))
     opt, greedy = core.assign_unique(cost), core.greedy_unique(cost)
+    best_first = global_greedy(cost)                     # added after review: a stronger greedy (not pre-registered)
     shipped = pattern_pipeline(slots, quarters, lib, L.lut32)
-    r = {"n_slots": int(len(slots)), "max_uses": core.max_uses(len(slots), len(lib))}
-    for name, t in (("opt", opt), ("greedy", greedy), ("shipped", shipped)):
+    r = {"n_slots": int(len(slots)), "max_uses": core.max_uses(len(slots), len(lib)),
+         "count_ok": bool(abs(len(slots) - N_UNIQUE) <= 0.02 * N_UNIQUE)}
+    for name, t in (("opt", opt), ("greedy", greedy), ("bestfirst", best_first), ("shipped", shipped)):
         r[f"err_{name}"], r[f"fine_{name}"] = errors(slots, t, lib, tgt2, tgt4)
         r[f"cost_{name}"] = float(cost[idx, t].mean())
         r[f"distinct_{name}"] = int(len(np.unique(t)))
     return r
+
+
+def global_greedy(cost: np.ndarray) -> np.ndarray:
+    """Best-first greedy: take the cheapest (slot, tile) pair left, over the whole print, until every slot is filled."""
+    n, m = cost.shape
+    k = core.max_uses(n, m)
+    left, out, done = np.full(m, k), np.full(n, -1, np.int32), 0
+    for flat in np.argsort(cost, axis=None, kind="stable"):
+        i, t = divmod(int(flat), m)
+        if out[i] < 0 and left[t] > 0:
+            out[i] = t; left[t] -= 1; done += 1
+            if done == n:
+                break
+    return out
 
 
 # ---------------------------------------------------------------- words
@@ -123,16 +139,23 @@ def keyword_hits(meta: list, keywords: str) -> np.ndarray:
 
 
 def lift_table(meta, tile_vec, template: str) -> dict:
+    from scipy.stats import hypergeom, rankdata
     tv = words.text_vectors([template.format(p) for p in PROMPTS])
     out = {}
     for (prompt, kw), t in zip(PROMPTS.items(), tv):
         hits = keyword_hits(meta, kw)
-        top = np.argsort(-(tile_vec @ t), kind="stable")[:50]
-        base = hits.mean()
-        out[prompt] = {"keyword_tiles": int(hits.sum()), "base_rate": float(base), "top50_hits": int(hits[top].sum()),
-                       "lift": float(hits[top].mean() / base) if base > 0 else None, "kept": bool(hits.sum() >= 10)}
+        score = tile_vec @ t
+        top = np.argsort(-score, kind="stable")[:50]
+        base, K, h = hits.mean(), int(hits.sum()), int(hits[top].sum())
+        # added after review (not pre-registered): chance of >= h hits in 50 random tiles, and AUC over all tiles
+        ranks = rankdata(score)
+        auc = float((ranks[hits].sum() - K * (K + 1) / 2) / (K * (len(hits) - K))) if 0 < K < len(hits) else None
+        out[prompt] = {"keyword_tiles": K, "base_rate": float(base), "top50_hits": h,
+                       "lift": float(hits[top].mean() / base) if base > 0 else None, "kept": bool(K >= 10),
+                       "p_value": float(hypergeom.sf(h - 1, len(hits), K, 50)) if K else None, "auc": auc}
     kept = [v["lift"] for v in out.values() if v["kept"]]
-    return {"per_prompt": out, "median_lift": float(np.median(kept)), "n_kept": len(kept),
+    aucs = [v["auc"] for v in out.values() if v["kept"]]
+    return {"per_prompt": out, "median_lift": float(np.median(kept)), "n_kept": len(kept), "median_auc": float(np.median(aucs)),
             "left_out": [p for p, v in out.items() if not v["kept"]]}
 
 
@@ -173,7 +196,8 @@ def matching_summary(rows, rng) -> dict:
         "H7_shortcut_same_tile_share": float(np.mean(c("short_same_tile"))),
         "H8_quadtree_vs_uniform_error": rel_change(c("err_pat"), c("err_pat_uniform"), rng),
         "H8_quadtree_vs_uniform_fine_error": rel_change(c("fine_pat"), c("fine_pat_uniform"), rng),
-        "quadtree_tile_count": {"min": int(min(c("n_quad"))), "max": int(max(c("n_quad"))), "target": N_SAME},
+        "quadtree_tile_count": {"min": int(min(c("n_quad"))), "max": int(max(c("n_quad"))), "target": N_SAME,
+                                "misses": int(sum(abs(x - N_SAME) > 0.02 * N_SAME for x in c("n_quad")))},
     }
 
 
@@ -186,7 +210,9 @@ def unique_summary(rows, rng) -> dict:
         "H12_optimal_vs_shipped_fine_error": rel_change(c("fine_opt"), c("fine_shipped"), rng),
         "mean_pattern_cost": {k: float(np.mean(c(f"cost_{k}"))) for k in ("opt", "greedy", "shipped")},
         "distinct_artworks": {k: float(np.mean(c(f"distinct_{k}"))) for k in ("opt", "greedy", "shipped")},
-        "slots": {"min": int(min(c("n_slots"))), "max": int(max(c("n_slots"))), "max_uses": int(max(c("max_uses")))},
+        "slots": {"min": int(min(c("n_slots"))), "max": int(max(c("n_slots"))), "max_uses": int(max(c("max_uses"))),
+                  "count_misses": int(sum(not x for x in c("count_ok")))},
+        "extra_optimal_vs_bestfirst_greedy_error": rel_change(c("err_opt"), c("err_bestfirst"), rng),
     }
 
 
@@ -201,6 +227,7 @@ def verdicts(m, w, u) -> dict:
         "H10": {"pass": bool(h10["rel_change"] <= 0.15), "rule": "error rises <= 15% vs a random 512 tiles"},
         "H11": {"pass": bool(h11["rel_change"] <= -0.10 and h11["ci95"][1] < 0), "rule": "error drops >= 10% and interval excludes 0"},
         "H12": {"pass": bool(h12["rel_change"] <= 0.20), "rule": "optimal error <= 20% above the shipped pipeline"},
+        "note": "H10 and H12 pass rules use the point estimate only (as pre-registered); their interval upper ends are in the table.",
     }
 
 
@@ -232,6 +259,7 @@ def table(res: dict) -> str:
     m, w, u, v = res["main"]["matching"], res["main"]["words"], res["main"]["unique"], res["verdicts"]
     mark = lambda h: "PASS" if v[h]["pass"] else "FAIL"
     lift = w["H9_lift"]
+    fmt_p = lambda x: "-" if x is None else (f"{x:.0e}" if x < 0.001 else f"{x:.3f}")
     L = [
         "# Results, round 2", "",
         "Generated by `experiments/run_round2.py`. Do not edit by hand. Source: `results/results_round2.json`.", "",
@@ -248,16 +276,27 @@ def table(res: dict) -> str:
         f"| H11 | Each artwork once: optimal vs greedy, error | {pct(u['H11_optimal_vs_greedy_error']['rel_change'])} | {ci(u['H11_optimal_vs_greedy_error'])} | {mark('H11')} |",
         f"| H12 | Each artwork once (optimal) vs repeats allowed, error | {pct(u['H12_optimal_vs_shipped_error']['rel_change'])} | {ci(u['H12_optimal_vs_shipped_error'])} | {mark('H12')} |",
         "", "Negative error change = better. Error is mean CIEDE2000 at 2 px per fine cell; fine error at 4 px per fine cell.", "",
-        "## Words: lift per prompt", "", "| Prompt | Keyword tiles | Hits in top 50 | Lift | Error, top 512 vs random 512 |", "|---|---|---|---|---|",
+        "## How to read these", "",
+        "- **The main error favours pattern matching by construction.** At 2 px per cell, a small tile is drawn as exactly its 4 quarter colours, "
+        "which is what pattern matching compares. The fine error (4 px per cell) is the fairer view of H6 and H8.",
+        "- H10 and H12 pass on the point estimate, as pre-registered. H7 uses the interval. Read the H10 and H12 upper ends too.",
+        "- Word labels come from titles, and CLIP may have seen these famous artworks and their titles during training.", "",
+        "## Words: lift per prompt", "",
+        f"Added after review (not pre-registered): chance of that many hits in 50 random tiles (p), and AUC over all 2,048 tiles. Median AUC {lift['median_auc']:.2f}.", "",
+        "| Prompt | Keyword tiles | Hits in top 50 | Lift | p | AUC | Error, top 512 vs random 512 |", "|---|---|---|---|---|---|---|",
     ]
     for p, d in lift["per_prompt"].items():
         e = w["H10_per_prompt"][p]["rel_change"]
-        L.append(f"| {p} | {d['keyword_tiles']} | {d['top50_hits']} | {d['lift']:.1f}x{'' if d['kept'] else ' (left out)'} | {pct(e)} |")
+        auc = "-" if d["auc"] is None else f"{d['auc']:.2f}"
+        L.append(f"| {p} | {d['keyword_tiles']} | {d['top50_hits']} | {d['lift']:.1f}x{'' if d['kept'] else ' (left out)'} | {fmt_p(d['p_value'])} | {auc} | {pct(e)} |")
     ph = res["robustness"]["H9_photo_template"]
     L += ["", f"Robustness, prompt text `a photo of ...`: median lift {ph['median_lift']:.1f}x.", "",
           "## Each artwork once", "",
           f"Slots per print: {u['slots']['min']}-{u['slots']['max']}. Different artworks per print: "
-          f"optimal {u['distinct_artworks']['opt']:.0f}, greedy {u['distinct_artworks']['greedy']:.0f}, repeats allowed {u['distinct_artworks']['shipped']:.0f}.", ""]
+          f"optimal {u['distinct_artworks']['opt']:.0f}, greedy {u['distinct_artworks']['greedy']:.0f}, repeats allowed {u['distinct_artworks']['shipped']:.0f}. "
+          f"Prints outside the 2% slot target: {u['slots']['count_misses']}.", "",
+          f"Added after review (not pre-registered): optimal vs a best-first greedy (cheapest pair first, over the whole print): "
+          f"{pct(u['extra_optimal_vs_bestfirst_greedy_error']['rel_change'])} ({ci(u['extra_optimal_vs_bestfirst_greedy_error'])}).", ""]
     sp = res["browser_solver"]
     L += [f"Browser solver (`docs/assign.js`) on a real {sp['slots']}-slot print: same total cost as scipy: {sp['same_total_cost']}. "
           f"Time in Node: {sp['js_node_ms'] / 1000:.1f} s (scipy {sp['scipy_ms'] / 1000:.1f} s). Description, not a hypothesis.", "",

@@ -268,9 +268,28 @@ function reanalyze() {
 
 let worker = null, uniqueJob = 0;
 function stopUnique() { if (worker) { worker.terminate(); worker = null; } }
+
+// Re-cut the frozen frame into as many slots as there are tiles (or as few as the grid allows),
+// so that every slot can really get its own artwork. Returns the slot count.
+function fitSlotsToTiles() {
+  const e = S.engine, base = options(false), cap = Math.max(e.n, (S.gw >> 2) * (S.gh >> 2));
+  let lo = 0, hi = 200, best = null;
+  for (let it = 0; it < 22; it++) {                // bisection on the detail threshold
+    const mid = (lo + hi) / 2;
+    e.resetMemory();
+    const n = e.analyze(S.frameData, { ...base, threshold: mid });
+    if (n <= cap) { best = mid; hi = mid; } else lo = mid;
+  }
+  e.resetMemory();
+  return e.analyze(S.frameData, { ...base, threshold: best ?? 200 });
+}
+
 function runUnique() {
   stopUnique();
-  const e = S.engine, n = e.count, job = ++uniqueJob;
+  const e = S.engine, job = ++uniqueJob;
+  const n = fitSlotsToTiles();
+  S.stats.tiles = n;
+  draw();
   $('badge').textContent = 'Finding the best place for every artwork…';
   $('save').disabled = true;
   worker = new Worker('assign-worker.js', { type: 'module' });
@@ -290,8 +309,13 @@ function setUnique(on) {
   S.unique = on;
   $('unique').setAttribute('aria-pressed', on);
   $('unique').classList.toggle('on', on);
-  if (on) runUnique();
-  else { stopUnique(); uniqueJob++; $('save').disabled = false; $('badge').textContent = 'Your print · zoom in, tap a tile'; reanalyze(); }
+  $('detail').disabled = on;                       // the slot count is set by the number of tiles
+  if (on) { S.snapped = S.engine.snapshot(); S.snappedTiles = S.stats.tiles; runUnique(); }
+  else {
+    stopUnique(); uniqueJob++;
+    $('save').disabled = false; $('badge').textContent = 'Your print · zoom in, tap a tile';
+    if (S.snapped) { S.engine.restore(S.snapped); S.stats.tiles = S.snappedTiles; S.snapped = null; draw(); }   // the print as it was snapped
+  }
 }
 
 // ------------------------------------------------------------------ choose tiles with words
@@ -306,7 +330,10 @@ async function applyWords(text) {
   try {
     say('Reading your words…');
     const tv = await words.textVector((L.kind === 'museum' ? 'a painting of ' : 'a photo of ') + text, say);
-    if (!L.vectors) L.vectors = L.kind === 'museum' ? await words.museumVectors(L.n) : await words.photoVectors(L.image, L.n, L.cols, L.tile, say);
+    if (S.lib !== L) throw new Error('library changed');            // the visitor switched tiles while we waited
+    const vec = L.vectors || (L.kind === 'museum' ? await words.museumVectors(L.n) : await words.photoVectors(L.image, L.n, L.cols, L.tile, say));
+    L.vectors = vec;
+    if (S.lib !== L) throw new Error('library changed');
     const want = +$('keep').value;
     const keep = L.kind === 'museum' ? Math.min(want, L.n) : Math.min(want, Math.max(8, Math.round(L.n / 2)));
     S.subset = words.closest(L.vectors, L.n, tv, keep);
@@ -316,8 +343,8 @@ async function applyWords(text) {
     S.dirty = true;
     if (S.mode === 'frozen') reanalyze();
   } catch (err) {
-    console.error(err);
-    say('The word model could not be loaded. It needs an internet connection the first time.');
+    if (err.message === 'library changed') showHint();
+    else { console.error(err); say('The word model could not be loaded. It needs an internet connection the first time.'); }
   }
   $('wordsGo').disabled = false;
   wordsBusy = false;
@@ -383,7 +410,10 @@ function goLive(kind, source) {
 }
 
 function setFrozen(on) {
-  if (!on) { stopUnique(); uniqueJob++; S.unique = false; $('unique').classList.remove('on'); $('unique').setAttribute('aria-pressed', false); $('save').disabled = false; }
+  if (!on) {
+    stopUnique(); uniqueJob++; S.unique = false; S.snapped = null;
+    $('unique').classList.remove('on'); $('unique').setAttribute('aria-pressed', false); $('save').disabled = false; $('detail').disabled = false;
+  }
   S.mode = on ? 'frozen' : 'live';
   stage.classList.toggle('frozen', on);
   $('badge').hidden = !on; $('badge').textContent = 'Your print · zoom in, tap a tile';

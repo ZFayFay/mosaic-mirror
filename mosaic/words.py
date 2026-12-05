@@ -1,7 +1,7 @@
 """Choose tiles with words, using the CLIP vectors in docs/tiles/clip.bin.
 
-The text vector is computed by tools/clip.mjs (transformers.js in Node), the same model and settings the
-browser uses, so Python, Node and the browser rank tiles the same way.
+The text vector is computed by tools/clip.mjs (transformers.js in Node): same model, same quantization,
+one prompt at a time, as in the browser (docs/words.js). tests/test_words.py checks they agree.
 """
 from __future__ import annotations
 

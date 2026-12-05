@@ -49,9 +49,14 @@ async function embedTiles() {
 async function embedText(prompts) {
   const tok = await AutoTokenizer.from_pretrained(MODEL);
   const model = await CLIPTextModelWithProjection.from_pretrained(MODEL, { dtype: DTYPE });
-  const { text_embeds } = await model(tok(prompts, { padding: true, truncation: true }));
-  const D = text_embeds.dims[1];
-  console.log(JSON.stringify(prompts.map((_, i) => Array.from(text_embeds.data.subarray(i * D, (i + 1) * D)))));
+  // One prompt at a time, exactly like the browser: with a quantized model, batching with padding
+  // changes the numbers slightly, and so the ranking.
+  const out = [];
+  for (const p of prompts) {
+    const { text_embeds } = await model(tok([p], { padding: true, truncation: true }));
+    out.push(Array.from(text_embeds.data));
+  }
+  console.log(JSON.stringify(out));
 }
 
 const [mode, ...rest] = process.argv.slice(2);

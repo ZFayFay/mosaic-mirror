@@ -224,6 +224,18 @@ export class Engine {
     }
   }
 
+  // Copy of everything a drawn frame needs, to put a snapped print back exactly as it was.
+  snapshot() {
+    const c = this.count;
+    return { count: c, index: this.index.slice(), color: this.color.slice(), owner: this.owner.slice(),
+             slots: this.slots.slice(0, 3 * c), tiles: this.tiles.slice(0, c), local: this.local.slice(0, c), q: this.slotQLab.slice(0, 12 * c) };
+  }
+  restore(s) {
+    this.count = s.count;
+    this.index.set(s.index); this.color.set(s.color); this.owner.set(s.owner);
+    this.slots.set(s.slots); this.tiles.set(s.tiles); this.local.set(s.local); this.slotQLab.set(s.q);
+  }
+
   // Replace the tile of every slot (local tile numbers), e.g. with the "each artwork once" answer.
   setTiles(localTiles) {
     for (let c = 0; c < this.count; c++) { this.local[c] = localTiles[c]; this._paint(c, this.ids[localTiles[c]]); }

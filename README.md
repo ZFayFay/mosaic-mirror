@@ -24,6 +24,7 @@ python -m http.server 8000
 ```
 
 No install, no account. The picture is built on your device. Nothing is uploaded.
+The word feature downloads a 64 MB model the first time (90 MB more for your own photos). The browser keeps it for next time.
 
 What you can do:
 
@@ -32,6 +33,9 @@ What you can do:
 - **Record 10 s** saves a short video.
 - **Full screen** turns the whole screen into the mirror. Press Enter to snap.
 - **Use my photos as tiles** swaps the museum for your own pictures (a trip, your cats, your friends).
+- **Made of…** picks the tiles with words. Type "the sea" and the mosaic is built only from the 512 artworks that look most like the sea to an AI model (a quarter of the collection, so not all of them are seascapes). Works with your own photos too.
+- **Each artwork once** (after Snap) re-cuts the picture into as many tiles as there are artworks (up to 2,048) and gives each slot a different one, placed as well as mathematically possible. It takes a few seconds. With fewer own photos than slots, each photo is used as few times as possible.
+- **Sharper** matches the pattern inside each tile, not only its average colour. On by default.
 - No camera? Use a photo, or watch the demo.
 
 ## Python version
@@ -40,6 +44,8 @@ What you can do:
 pip install -r requirements.txt
 python -m mosaic photo.jpg                      # -> photo_mosaic.png
 python -m mosaic photo.jpg --tiles my_photos/   # your own tiles
+python -m mosaic photo.jpg --unique             # each artwork once
+python -m mosaic photo.jpg --words "the sea"    # only sea paintings (needs: cd tools && npm install)
 python -m mosaic --webcam                       # live window, needs: pip install opencv-python
 ```
 
@@ -51,24 +57,30 @@ The Python version always crops to 16:9. The browser also handles portrait camer
 
 1. **Shrink.** The frame becomes a grid of 128 x 72 cells, one colour each.
 2. **Split.** Flat areas get big tiles (4x4 cells). Busy areas, like a face, get small ones (1x1). This is a quadtree.
-3. **Match.** Each slot gets the tile with the closest mean colour. Distance is measured in CIELAB, a colour space built to follow what the eye sees.
-4. **Go fast.** Colours are looked up in a table (32x32x32 bins, 8 candidates each) instead of searching all 2,048 tiles.
+3. **Match.** Each slot and each tile are described by the colours of their four quarters, so a tile that is dark on top and light below goes where the picture is dark on top and light below. Colours are compared in CIELAB, a colour space built to follow what the eye sees.
+4. **Go fast.** A lookup table (32x32x32 colour bins) gives 32 candidates by average colour. Only those are compared quarter by quarter.
 5. **Avoid repeats.** A tile is skipped if the same artwork already sits next door.
 6. **Stay steady.** On video, a tile is kept unless a new one is clearly better. Without this, camera noise makes the tiles flicker.
 7. **Draw.** One WebGL shader draws every tile from a single atlas image.
+8. **Words.** CLIP, a model that puts pictures and text in the same space, runs in the page. The museum tiles' vectors are precomputed; your own photos are read on your device. The 512 tiles closest to your words become the library.
+9. **Each artwork once.** This is the assignment problem: up to 2,048 slots and 2,048 artworks, lowest total mismatch. It is solved exactly in the browser (shortest augmenting paths, in a Web Worker), and checked against scipy.
 
 ## Does each idea help? The tests
+
+Two rounds. Each round's rules were committed before its code.
 
 Steps 2 to 6 are claims, so each one was tested.
 The hypotheses and the pass/fail rules were written and committed **before** the experiment was run: see [`HYPOTHESES.md`](HYPOTHESES.md) and the first commit.
 
-Results, with intervals: [`results/RESULTS.md`](results/RESULTS.md).
+Results, with intervals: round 1 [`results/RESULTS.md`](results/RESULTS.md), round 2 [`results/RESULTS_round2.md`](results/RESULTS_round2.md).
 
 **Not everything passed.** Three claims passed their rule and two failed. The quadtree is one of the failures: by the colour-error metric it is worse than a plain grid with the same number of tiles. It stays in the app because of how it looks, not because the number supports it. The results file explains each verdict.
 Every number there is written by `experiments/run_experiment.py` into `results/results.json`.
 
 ```bash
-python -m experiments.run_experiment   # about 10 minutes
+python -m experiments.run_experiment   # round 1, about 10 minutes
+cd tools && npm install && cd ..       # CLIP for round 2 (same model as the browser)
+python -m experiments.run_round2       # round 2, about 30 minutes
 python -m pytest tests -q
 python tests/browser_check.py          # opens the app in headless Chrome with a fake camera
 ```

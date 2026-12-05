@@ -53,3 +53,85 @@ No real webcam footage is used in the experiment.
 
 - Speed in the browser is measured separately on a fake camera feed and reported as a description, not a hypothesis.
 - How good the mosaic looks to people. The metrics are proxies.
+
+---
+
+# Round 2: pattern matching, tiles chosen with words, each artwork once
+
+Written and committed on 2026-12-05, **before** any round-2 code was written or run.
+Round 1 above is unchanged. Round-2 results go to `results/results_round2.json`.
+
+## Shared setup
+
+- Same 2,048 tiles, same 100 held-out targets, seed 7, 95% paired bootstrap over targets (10,000 resamples).
+- **Shipped pipeline** = quadtree at a matched tile count + colour lookup table + repeat penalty (round 1).
+- **Error** (main) = mean CIEDE2000 at 2 px per fine cell (256 x 144), as in round 1.
+- **Fine error** (secondary) = the same at 4 px per fine cell (512 x 288), where texture inside tiles shows more.
+
+## The new matching rule
+
+- Each tile gets a **pattern**: the mean CIELAB colour of each of its 4 quarters (2 x 2).
+- Each slot gets the same: the 4 quarters of the slot, read from the target at 2 px per fine cell.
+- **Pattern distance** = square root of the mean, over the 4 quarters, of the squared CIELAB distance.
+- **Pattern shortcut**: take the 32 tiles nearest by mean colour from the lookup table, re-rank them by pattern distance.
+  The repeat penalty then walks this ranked list.
+
+| # | Claim | Pass rule |
+|---|-------|-----------|
+| H6 | Pattern matching beats mean-colour matching, both in the shipped pipeline at 2,304 +/- 2% tiles | Error drops by at least 5% and the interval excludes 0 |
+| H7 | The pattern shortcut is as good as an exact pattern search over all 2,048 tiles (uniform grid, no penalty) | Upper end of the error interval at most +2% |
+| H8 | With pattern matching, the quadtree beats the uniform grid at the same tile count (round 1's H2 failed with mean colours) | Error lower and the interval excludes 0 |
+
+## Tiles chosen with words
+
+- Model: CLIP ViT-B/32 (`Xenova/clip-vit-base-patch32`, quantized ONNX), run with transformers.js, the same model the browser uses.
+- Museum tile embeddings come from the 200 px thumbnails. Prompt text: `a painting of {prompt}`.
+- **Weak labels**: a tile counts as matching a prompt if its title contains one of the prompt's keywords
+  (whole word, any case). Titles miss many true matches, so this measures lift, not true precision.
+- **Lift** = share of keyword tiles among the 50 tiles closest to the prompt / share among all 2,048 tiles.
+- Prompts with fewer than 10 keyword tiles are left out and listed.
+
+| Prompt | Title keywords |
+|---|---|
+| the sea | sea, ocean, coast, harbor, harbour, beach, waves, marine, seascape, bay, shore |
+| a horse | horse, horses, horseman, rider, riders, cavalry, equestrian |
+| flowers | flower, flowers, bouquet, rose, roses, lily, lilies, tulip, tulips, peonies, chrysanthemum, chrysanthemums, floral, blossom, blossoms |
+| a portrait of a woman | woman, lady, madame, mrs, queen, princess |
+| a dog | dog, dogs, hound, hounds, puppy, spaniel, terrier |
+| a ship | ship, ships, boat, boats, sailboat, vessel, steamer, frigate, schooner, yacht |
+| mountains | mountain, mountains, mount, alps, peak, hills, valley |
+| a church | church, cathedral, chapel, abbey, mosque, temple |
+| a cat | cat, cats, kitten |
+| trees | tree, trees, forest, woods, oak, pine, grove |
+| birds | bird, birds, crane, cranes, heron, owl, parrot, hawk, eagle, duck, ducks, rooster, sparrow |
+| a city street | street, city, town, square, boulevard, avenue, paris, london, venice |
+
+| # | Claim | Pass rule |
+|---|-------|-----------|
+| H9 | CLIP finds tiles that match the words | Median lift at least 3 over the prompts kept |
+| H10 | A word-chosen set of 512 tiles still builds a recognisable mosaic | Error of the shipped pipeline (with pattern matching) on the top-512 tiles, averaged over the 12 prompts, rises by at most 15% versus a random 512 tiles |
+
+## Each artwork used once
+
+- Quadtree at 2,000 +/- 2% slots, so every slot can get a different artwork. Cost = pattern distance.
+- **Optimal**: the assignment with the lowest total cost (`scipy.optimize.linear_sum_assignment`).
+- **Greedy unique**: slots in drawing order, each takes the nearest artwork not used yet.
+- **Shipped**: repeats allowed, with the repeat penalty, same slots.
+
+| # | Claim | Pass rule |
+|---|-------|-----------|
+| H11 | Optimal beats greedy unique | Error drops by at least 10% and the interval excludes 0 |
+| H12 | Using each artwork once is affordable | Optimal error is at most 20% above the shipped pipeline |
+
+The browser solver is tested separately: it must reach the same total cost as scipy (within 1e-6, relative). Its speed is reported as a description.
+
+## Robustness checks (reported whatever the result)
+
+1. H6 and H8 with a 1,024-tile library, and on the bundled real photographs (no interval if fewer than 20).
+2. H6 and H8 on the fine error.
+3. H9 with the prompt text `a photo of {prompt}`.
+4. H11 and H12 with a 512-tile library (each artwork used at most 4 times).
+
+## Real vs simulated
+
+All tiles and targets are real images. The keyword labels are weak labels from titles. Nothing is simulated in round 2.

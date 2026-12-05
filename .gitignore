@@ -4,3 +4,4 @@ data/raw/
 data/cache/
 .venv/
 .DS_Store
+results/screens/

@@ -1,0 +1,38 @@
+{
+ "errors": [],
+ "tiles_loaded": 2048,
+ "camera": {
+  "kind": "camera",
+  "grid": [
+   128,
+   72
+  ],
+  "fps": 23.53859601332354,
+  "analyzeMs": 9.772165680705609,
+  "drawMs": 0.5122238064831311,
+  "tiles": 744,
+  "frames": 41
+ },
+ "demo": {
+  "kind": "demo",
+  "fps": 25.90276167671463,
+  "analyzeMs": 7.679558287567781,
+  "drawMs": 0.18475959191724506,
+  "tiles": 1128,
+  "frames": 62
+ },
+ "zoom": 6.0496474644129465,
+ "credit": "North Carolina Lily Quilt\nArtist unknown, c. 1850\nSee it at the Art Institute of Chicago",
+ "print_size": [
+  4096,
+  2385
+ ],
+ "photo": {
+  "kind": "photo",
+  "tiles": 2244
+ },
+ "custom_tiles": 60,
+ "source_switch_ok": true,
+ "phone_overflow_px": 0,
+ "note": "headless Chrome, fake camera, software or virtual GPU; real devices will differ"
+}

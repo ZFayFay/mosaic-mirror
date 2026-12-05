@@ -8,6 +8,8 @@ Point your webcam at yourself. Every part of the picture is replaced by a small 
 
 *Left: the target. Middle: same-size tiles. Right: this project, with the same number of tiles (small ones where there is detail).*
 
+![The app: a frozen print, zoomed in, with the credit of the tapped tile](results/app.jpg)
+
 ## Try it
 
 **In the browser** (after GitHub Pages is turned on for the `docs/` folder): https://zfayfay.github.io/mosaic-mirror/
@@ -59,7 +61,9 @@ The Python version always crops to 16:9. The browser also handles portrait camer
 Steps 2 to 6 are claims, so each one was tested.
 The hypotheses and the pass/fail rules were written and committed **before** the experiment was run: see [`HYPOTHESES.md`](HYPOTHESES.md) and the first commit.
 
-Results, with intervals and the checks that failed: [`results/RESULTS.md`](results/RESULTS.md).
+Results, with intervals: [`results/RESULTS.md`](results/RESULTS.md).
+
+**Not everything passed.** Three claims passed their rule and two failed. The quadtree is one of the failures: by the colour-error metric it is worse than a plain grid with the same number of tiles. It stays in the app because of how it looks, not because the number supports it. The results file explains each verdict.
 Every number there is written by `experiments/run_experiment.py` into `results/results.json`.
 
 ```bash

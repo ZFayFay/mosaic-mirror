@@ -7,22 +7,22 @@
    128,
    72
   ],
-  "fps": 23.53859601332354,
-  "analyzeMs": 9.772165680705609,
-  "drawMs": 0.5122238064831311,
-  "tiles": 744,
+  "fps": 27.369957308339238,
+  "analyzeMs": 6.87046157054865,
+  "drawMs": 0.03792818839004819,
+  "tiles": 864,
   "frames": 41
  },
  "demo": {
   "kind": "demo",
-  "fps": 25.90276167671463,
-  "analyzeMs": 7.679558287567781,
-  "drawMs": 0.18475959191724506,
-  "tiles": 1128,
+  "fps": 29.757138570517668,
+  "analyzeMs": 3.530703019609912,
+  "drawMs": 0.05745107977321938,
+  "tiles": 1116,
   "frames": 62
  },
  "zoom": 6.0496474644129465,
- "credit": "North Carolina Lily Quilt\nArtist unknown, c. 1850\nSee it at the Art Institute of Chicago",
+ "credit": "Fishing in Spring, the Pont de Clichy (Asni\u00e8res)\nVincent van Gogh, 1887\nSee it at the Art Institute of Chicago",
  "print_size": [
   4096,
   2385
@@ -33,6 +33,7 @@
  },
  "custom_tiles": 60,
  "source_switch_ok": true,
+ "fullscreen_aspect_ok": true,
  "phone_overflow_px": 0,
  "note": "headless Chrome, fake camera, software or virtual GPU; real devices will differ"
 }

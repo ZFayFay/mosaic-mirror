@@ -94,6 +94,13 @@ def main():
         page.click("#demoBtn")
         page.wait_for_function("window.__mosaic.kind === 'demo' && window.__mosaic.stats.tiles > 0")
         report["source_switch_ok"] = True
+        page.click("#full")
+        page.wait_for_function("document.fullscreenElement && __mosaic.stats.frames > 0")
+        page.wait_for_timeout(600)
+        r = page.evaluate("(() => { const b = document.getElementById('view').getBoundingClientRect(); return [b.width / b.height, __mosaic.gw / __mosaic.gh]; })()")
+        report["fullscreen_aspect_ok"] = abs(r[0] - r[1]) < 0.02
+        page.screenshot(path=str(OUT / "9_fullscreen.png"))
+        page.evaluate("document.exitFullscreen()")
         page.screenshot(path=str(OUT / "7_custom_tiles.png"))
 
         # phone-sized screen

@@ -121,7 +121,7 @@ function draw() {
 function fitCanvas() {
   if (S.exporting) return false;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.max(2, Math.round(stage.clientWidth * dpr)), h = Math.max(2, Math.round(stage.clientHeight * dpr));
+  const w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
   if (canvas.width === w && canvas.height === h) return false;
   canvas.width = w; canvas.height = h;
   return true;
@@ -455,6 +455,9 @@ function showCredit(px, py) {
 $('camBtn').onclick = startCamera;
 $('demoBtn').onclick = () => { if (S.lib) { releaseSource(); goLive('demo', demo); } };
 $('home').onclick = goHome;
+$('full').hidden = !stage.requestFullscreen;
+$('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).catch(() => {});
+addEventListener('fullscreenchange', () => { if (S.mode === 'frozen') { fitCanvas(); draw(); } });
 $('photoIn').onchange = (e) => e.target.files[0] && usePhoto(e.target.files[0]);
 $('snap').onclick = () => S.mode === 'live' && setFrozen(true);
 $('back').onclick = () => setFrozen(false);

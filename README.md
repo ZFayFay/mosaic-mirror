@@ -30,6 +30,7 @@ What you can do:
 - **Snap** freezes the frame. Then zoom in, and tap any tile to see which artwork it is.
 - **Download print** saves a large image (4,096 pixels on the long side).
 - **Record 10 s** saves a short video.
+- **Full screen** turns the whole screen into the mirror. Press Enter to snap.
 - **Use my photos as tiles** swaps the museum for your own pictures (a trip, your cats, your friends).
 - No camera? Use a photo, or watch the demo.
 

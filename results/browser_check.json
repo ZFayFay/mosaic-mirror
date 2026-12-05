@@ -7,32 +7,63 @@
    128,
    72
   ],
-  "fps": 27.369957308339238,
-  "analyzeMs": 6.87046157054865,
-  "drawMs": 0.03792818839004819,
-  "tiles": 864,
+  "fps": 24.776351009817144,
+  "analyzeMs": 9.90422340555311,
+  "drawMs": 0.05366695005417736,
+  "tiles": 936,
   "frames": 41
  },
  "demo": {
   "kind": "demo",
-  "fps": 29.757138570517668,
-  "analyzeMs": 3.530703019609912,
-  "drawMs": 0.05745107977321938,
-  "tiles": 1116,
+  "fps": 26.579267072806477,
+  "analyzeMs": 9.451284755964348,
+  "drawMs": 0.168870435232497,
+  "tiles": 1050,
   "frames": 62
  },
  "zoom": 6.0496474644129465,
- "credit": "Fishing in Spring, the Pont de Clichy (Asni\u00e8res)\nVincent van Gogh, 1887\nSee it at the Art Institute of Chicago",
+ "unique": {
+  "slots": 1119,
+  "distinct": 1119,
+  "ms": 1920,
+  "badge": "Each artwork used once \u00b7 1,119 artworks"
+ },
+ "credit": "Mount for Last Poppies\nTheodore Roussel, 1897\u201399\nSee it at the Art Institute of Chicago",
  "print_size": [
   4096,
   2385
  ],
  "photo": {
   "kind": "photo",
-  "tiles": 2244
+  "tiles": 2235
  },
  "custom_tiles": 60,
+ "words_custom": {
+  "kept": 30,
+  "of": 60,
+  "first": [
+   "100352.jpg",
+   "100489.jpg",
+   "102777.jpg",
+   "105887.jpg",
+   "107938.jpg"
+  ]
+ },
  "source_switch_ok": true,
+ "words_museum": {
+  "kept": 512,
+  "all_used_tiles_in_subset": true,
+  "sample_titles": [
+   "Fisherman's Cottage",
+   "Alpine Scene",
+   "Landscape",
+   "Canal in Venice",
+   "The Winter Sun",
+   "The Tale of Taishokan",
+   "Prout's Neck, Breaking Wave",
+   "Snow on the Sumida River"
+  ]
+ },
  "fullscreen_aspect_ok": true,
  "phone_overflow_px": 0,
  "note": "headless Chrome, fake camera, software or virtual GPU; real devices will differ"

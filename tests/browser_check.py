@@ -65,6 +65,12 @@ def main():
         page.mouse.click(cx, cy)
         page.wait_for_selector("#credit:not([hidden])")
         report["zoom"] = page.evaluate("__mosaic.view.z")
+        # each artwork once
+        page.click("#unique")
+        page.wait_for_function("document.getElementById('badge').textContent.startsWith('Each')", timeout=120000)
+        report["unique"] = page.evaluate("""(() => { const e = __mosaic.engine, t = [...e.tiles.slice(0, e.count)];
+            return { slots: e.count, distinct: new Set(t).size, ms: Math.round(__mosaic.uniqueInfo.ms), badge: document.getElementById('badge').textContent }; })()""")
+        page.screenshot(path=str(OUT / "4b_unique.png"))
         report["credit"] = page.inner_text("#credit")
         page.screenshot(path=str(OUT / "4_frozen_zoom.png"))
         with page.expect_download() as dl:
@@ -89,11 +95,29 @@ def main():
         page.wait_for_function("window.__mosaic.lib.kind === 'custom'", timeout=60000)
         page.wait_for_timeout(500)
         report["custom_tiles"] = page.evaluate("__mosaic.lib.n")
+        # words with your own photos (downloads the picture model and looks at each photo, on the device)
+        page.fill("#words", "a portrait")
+        page.click("#wordsGo")
+        page.wait_for_function("window.__mosaic.subset && window.__mosaic.lib.kind === 'custom'", timeout=400000)
+        report["words_custom"] = page.evaluate("({kept: __mosaic.subset.length, of: __mosaic.lib.n, first: [...__mosaic.subset].slice(0, 5).map(i => __mosaic.lib.meta[i].t)})")
         page.click("#home")
         page.wait_for_selector("#start:not([hidden])")
         page.click("#demoBtn")
         page.wait_for_function("window.__mosaic.kind === 'demo' && window.__mosaic.stats.tiles > 0")
         report["source_switch_ok"] = True
+        # words, museum tiles (downloads the text model the first time)
+        page.click("#museum")
+        page.fill("#words", "the sea")
+        page.click("#wordsGo")
+        page.wait_for_function("window.__mosaic.subset && window.__mosaic.subset.length === 512", timeout=240000)
+        page.wait_for_timeout(800)
+        report["words_museum"] = page.evaluate("""(() => { const L = __mosaic.lib, ids = [...__mosaic.subset];
+            const used = new Set([...__mosaic.engine.tiles.slice(0, __mosaic.engine.count)]);
+            return { kept: ids.length, all_used_tiles_in_subset: [...used].every((t) => ids.includes(t)),
+                     sample_titles: ids.slice(0, 400).filter((_, i) => i % 50 === 0).map((i) => L.meta[i].t.slice(0, 40)) }; })()""")
+        page.screenshot(path=str(OUT / "7b_words_sea.png"))
+        page.click("#wordsClear")
+        page.wait_for_function("window.__mosaic.subset === null")
         page.click("#full")
         page.wait_for_function("document.fullscreenElement && __mosaic.stats.frames > 0")
         page.wait_for_timeout(600)

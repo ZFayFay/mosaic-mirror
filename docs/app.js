@@ -1,5 +1,6 @@
 // Mosaic Mirror: camera (or photo) in, live mosaic out. Everything runs in this page.
 import { Engine } from './engine.js';
+import * as words from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('view'), msg = $('msg');
@@ -14,6 +15,10 @@ const S = {
   engine: null,
   view: { x: 0.5, y: 0.5, z: 1 },
   frameData: null,         // last sampled frame (for re-analysis while frozen)
+  subset: null,            // tile numbers chosen with words (null = all tiles)
+  wordsText: '',
+  unique: false,           // "each artwork once" is on (frozen only)
+  uniqueInfo: null,
   exporting: false,
   stats: { fps: 0, analyzeMs: 0, drawMs: 0, tiles: 0, frames: 0 },
 };
@@ -134,9 +139,9 @@ async function loadMuseum() {
   const image = new Image();
   image.src = 'tiles/atlas.jpg';
   await image.decode();
-  const rgb = new Float64Array(info.tiles.length * 3);
-  info.tiles.forEach((t, i) => rgb.set(t.rgb, 3 * i));
-  return { kind: 'museum', n: info.tiles.length, cols: info.cols, rows: info.rows, tile: info.tile, rgb, meta: info.tiles, image, artworkUrl: info.artwork_url };
+  const rgb = new Float64Array(info.tiles.length * 3), quarters = new Float64Array(info.tiles.length * 12);
+  info.tiles.forEach((t, i) => { rgb.set(t.rgb, 3 * i); quarters.set(t.q, 12 * i); });
+  return { kind: 'museum', n: info.tiles.length, cols: info.cols, rows: info.rows, tile: info.tile, rgb, quarters, meta: info.tiles, image, artworkUrl: info.artwork_url };
 }
 
 // Build a tile library from the visitor's own pictures. Files are read locally and never leave the page.
@@ -149,7 +154,7 @@ async function libraryFromFiles(files, onProgress) {
   atlas.width = cols * T; atlas.height = rows * T;
   const ctx = atlas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
-  const rgb = [], meta = [];
+  const rgb = [], quarters = [], meta = [];
   for (const f of files) {
     let bmp;
     try { bmp = await createImageBitmap(f); } catch { continue; }       // skip files the browser cannot decode
@@ -158,42 +163,77 @@ async function libraryFromFiles(files, onProgress) {
     ctx.drawImage(bmp, (bmp.width - m) / 2, (bmp.height - m) / 2, m, m, dx, dy, T, T);
     bmp.close();
     const px = ctx.getImageData(dx, dy, T, T).data;
-    let r = 0, g = 0, b = 0;
-    for (let p = 0; p < px.length; p += 4) { r += px[p]; g += px[p + 1]; b += px[p + 2]; }
-    rgb.push(r / (T * T), g / (T * T), b / (T * T));
+    const q = new Float64Array(12);                     // quarter colours: TL, TR, BL, BR
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const p = 4 * (y * T + x), k = 3 * (2 * (y >= T / 2) + (x >= T / 2));
+      q[k] += px[p]; q[k + 1] += px[p + 1]; q[k + 2] += px[p + 2];
+    }
+    const per = (T * T) / 4;
+    for (let k = 0; k < 12; k++) q[k] /= per;
+    rgb.push((q[0] + q[3] + q[6] + q[9]) / 4, (q[1] + q[4] + q[7] + q[10]) / 4, (q[2] + q[5] + q[8] + q[11]) / 4);
+    quarters.push(...q);
     meta.push({ t: f.name });
     if (i % 20 === 0) { onProgress(i, files.length); await new Promise(requestAnimationFrame); }
   }
   if (!meta.length) throw new Error('None of those files could be read as images.');
-  return { kind: 'custom', n: meta.length, cols, rows, tile: T, rgb: new Float64Array(rgb), meta, image: atlas };
+  return { kind: 'custom', n: meta.length, cols, rows, tile: T, rgb: new Float64Array(rgb), quarters: new Float64Array(quarters), meta, image: atlas };
 }
+
+// The engine works on the whole library, or on the tiles chosen with words.
+// Lookup tables are cached per (library, subset), so switching camera or photo does not rebuild them.
+function makeEngine() {
+  const L = S.lib, ids = S.subset;
+  const key = ids ? ids.join(',') : 'all';
+  L.engines ||= new Map();
+  let part = L.engines.get(key);
+  if (!part) {
+    if (!ids) part = { rgb: L.rgb, quarters: L.quarters };
+    else {
+      part = { rgb: new Float64Array(ids.length * 3), quarters: new Float64Array(ids.length * 12) };
+      ids.forEach((t, i) => { part.rgb.set(L.rgb.subarray(3 * t, 3 * t + 3), 3 * i); part.quarters.set(L.quarters.subarray(12 * t, 12 * t + 12), 12 * i); });
+    }
+    if (L.engines.size > 6) L.engines.clear();
+    L.engines.set(key, part);
+  }
+  S.engine = new Engine(S.gw, S.gh, part, ids);
+  part.lut = S.engine.lut;                     // reuse next time (Engine reads lib.lut if present)
+}
+
+function showHint() {
+  const L = S.lib, hint = $('hint');
+  let text = L.kind === 'museum'
+    ? 'Tiles: <a href="https://www.artic.edu/open-access/open-access-images" target="_blank" rel="noopener">Art Institute of Chicago, open access (CC0)</a>.'
+    : `Tiles: ${L.n.toLocaleString()} of your own pictures. They stay on this device.` + (L.n < 200 ? ' Add 200 or more for a sharper result.' : '');
+  if (S.subset) text += ` Made of <b>${escapeHtml(S.wordsText)}</b>: the ${S.subset.length.toLocaleString()} closest tiles.`;
+  hint.innerHTML = text;
+}
+const escapeHtml = (t) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function useLibrary(lib) {
   S.lib = lib;
+  S.subset = null; S.wordsText = ''; $('wordsClear').hidden = true;
   uploadAtlas(lib);
-  S.engine = new Engine(S.gw, S.gh, lib.rgb);
+  makeEngine();
   $('museum').hidden = lib.kind === 'museum';
-  $('hint').innerHTML = lib.kind === 'museum'
-    ? 'Tiles: <a href="https://www.artic.edu/open-access/open-access-images" target="_blank" rel="noopener">Art Institute of Chicago, open access (CC0)</a>.'
-    : `Tiles: ${lib.n.toLocaleString()} of your own pictures. They stay on this device.` + (lib.n < 200 ? ' Add 200 or more for a sharper result.' : '');
+  showHint();
   S.dirty = true;
   if (S.frameData && S.mode !== 'idle') reanalyze();
 }
 
 // ------------------------------------------------------------------ sampling the source
 
-const mid = document.createElement('canvas'), small = document.createElement('canvas');
+const mid = document.createElement('canvas'), small = document.createElement('canvas');   // small = 2 px per fine cell
 let midCtx, smallCtx;
 function setGrid(aspect) {
   const portrait = aspect < 1;
   S.gw = portrait ? 72 : 128; S.gh = portrait ? 128 : 72;
   stage.style.setProperty('--ar', (S.gw / S.gh).toFixed(4));
   mid.width = S.gw * 4; mid.height = S.gh * 4;
-  small.width = S.gw; small.height = S.gh;
+  small.width = 2 * S.gw; small.height = 2 * S.gh;
   midCtx = mid.getContext('2d'); smallCtx = small.getContext('2d', { willReadFrequently: true });
   midCtx.imageSmoothingQuality = smallCtx.imageSmoothingQuality = 'high';
   allocGridTextures();
-  S.engine = new Engine(S.gw, S.gh, S.lib.rgb);
+  makeEngine();
 }
 
 function sourceSize() {
@@ -210,17 +250,82 @@ function sample() {
   if (S.kind === 'camera') { midCtx.translate(mid.width, 0); midCtx.scale(-1, 1); }      // mirror, like a mirror
   midCtx.drawImage(S.source, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, mid.width, mid.height);
   midCtx.restore();
-  smallCtx.drawImage(mid, 0, 0, S.gw, S.gh);
-  return smallCtx.getImageData(0, 0, S.gw, S.gh).data;
+  smallCtx.drawImage(mid, 0, 0, small.width, small.height);
+  return smallCtx.getImageData(0, 0, small.width, small.height).data;
 }
 
-const options = (live) => ({ threshold: 26 - $('detail').value, penalty: true, hysteresis: live, splitStick: live ? 0.85 : 1 });
+const options = (live) => ({ threshold: 26 - $('detail').value, pattern: $('sharp').checked, penalty: true, hysteresis: live, splitStick: live ? 0.85 : 1 });
 
 function reanalyze() {
   if (!S.frameData) return;
   S.engine.resetMemory();
   S.stats.tiles = S.engine.analyze(S.frameData, options(false));
   draw();
+  if (S.mode === 'frozen' && S.unique) runUnique();
+}
+
+// ------------------------------------------------------------------ each artwork once (frozen only)
+
+let worker = null, uniqueJob = 0;
+function stopUnique() { if (worker) { worker.terminate(); worker = null; } }
+function runUnique() {
+  stopUnique();
+  const e = S.engine, n = e.count, job = ++uniqueJob;
+  $('badge').textContent = 'Finding the best place for every artwork…';
+  $('save').disabled = true;
+  worker = new Worker('assign-worker.js', { type: 'module' });
+  worker.onmessage = (m) => {
+    if (job !== uniqueJob || S.mode !== 'frozen') return;
+    e.setTiles(m.data.tiles);
+    S.uniqueInfo = { uses: m.data.uses, ms: m.data.ms };
+    $('badge').textContent = m.data.uses === 1 ? `Each artwork used once · ${n.toLocaleString()} artworks` : `Each picture used at most ${m.data.uses} times`;
+    $('save').disabled = false;
+    stopUnique();
+    draw();
+  };
+  worker.onerror = () => { $('badge').textContent = 'Could not place the artworks.'; $('save').disabled = false; stopUnique(); };
+  worker.postMessage({ slotQLab: e.slotQLab.slice(0, 12 * n), n, tileQLab: e.tileQLab, nTiles: e.n });
+}
+function setUnique(on) {
+  S.unique = on;
+  $('unique').setAttribute('aria-pressed', on);
+  $('unique').classList.toggle('on', on);
+  if (on) runUnique();
+  else { stopUnique(); uniqueJob++; $('save').disabled = false; $('badge').textContent = 'Your print · zoom in, tap a tile'; reanalyze(); }
+}
+
+// ------------------------------------------------------------------ choose tiles with words
+
+let wordsBusy = false;
+async function applyWords(text) {
+  text = text.trim();
+  if (!text || wordsBusy) return;
+  wordsBusy = true;
+  const hint = $('hint'), L = S.lib, say = (t) => { hint.textContent = t; };
+  $('wordsGo').disabled = true;
+  try {
+    say('Reading your words…');
+    const tv = await words.textVector((L.kind === 'museum' ? 'a painting of ' : 'a photo of ') + text, say);
+    if (!L.vectors) L.vectors = L.kind === 'museum' ? await words.museumVectors(L.n) : await words.photoVectors(L.image, L.n, L.cols, L.tile, say);
+    const want = +$('keep').value;
+    const keep = L.kind === 'museum' ? Math.min(want, L.n) : Math.min(want, Math.max(8, Math.round(L.n / 2)));
+    S.subset = words.closest(L.vectors, L.n, tv, keep);
+    S.wordsText = text;
+    $('wordsClear').hidden = false;
+    makeEngine(); showHint();
+    S.dirty = true;
+    if (S.mode === 'frozen') reanalyze();
+  } catch (err) {
+    console.error(err);
+    say('The word model could not be loaded. It needs an internet connection the first time.');
+  }
+  $('wordsGo').disabled = false;
+  wordsBusy = false;
+}
+function clearWords() {
+  S.subset = null; S.wordsText = ''; $('wordsClear').hidden = true; $('words').value = '';
+  makeEngine(); showHint(); S.dirty = true;
+  if (S.mode === 'frozen') reanalyze();
 }
 
 // ------------------------------------------------------------------ main loop
@@ -278,10 +383,11 @@ function goLive(kind, source) {
 }
 
 function setFrozen(on) {
+  if (!on) { stopUnique(); uniqueJob++; S.unique = false; $('unique').classList.remove('on'); $('unique').setAttribute('aria-pressed', false); $('save').disabled = false; }
   S.mode = on ? 'frozen' : 'live';
   stage.classList.toggle('frozen', on);
   $('badge').hidden = !on; $('badge').textContent = 'Your print · zoom in, tap a tile';
-  $('snap').hidden = on; $('back').hidden = !on; $('save').hidden = !on; $('credit').hidden = true;
+  $('snap').hidden = on; $('back').hidden = !on; $('save').hidden = !on; $('unique').hidden = !on; $('credit').hidden = true;
   if (!on) { S.view = { x: 0.5, y: 0.5, z: 1 }; S.engine && S.engine.resetMemory(); }
 }
 
@@ -355,7 +461,11 @@ function savePrint() {
   c.fillStyle = '#efe9dc'; c.font = `${Math.round(strip * 0.5)}px Georgia, serif`; c.textBaseline = 'middle';
   c.fillText('Mosaic Mirror', strip * 0.5, canvas.height + strip / 2);
   c.textAlign = 'right'; c.fillStyle = '#9c9484';
-  c.fillText(S.lib.kind === 'museum' ? `${S.stats.tiles.toLocaleString()} tiles · artworks: Art Institute of Chicago, open access (CC0)` : `${S.stats.tiles.toLocaleString()} tiles`, out.width - strip * 0.5, canvas.height + strip / 2);
+  const parts = [`${S.stats.tiles.toLocaleString()} tiles`];
+  if (S.unique && S.uniqueInfo) parts.push(S.uniqueInfo.uses === 1 ? 'each used once' : `each used at most ${S.uniqueInfo.uses} times`);
+  if (S.subset) parts.push(`made of “${S.wordsText}”`);
+  if (S.lib.kind === 'museum') parts.push('artworks: Art Institute of Chicago, open access (CC0)');
+  c.fillText(parts.join(' · '), out.width - strip * 0.5, canvas.height + strip / 2);
   canvas.width = keep.w; canvas.height = keep.h; S.view = keep.view;
   S.exporting = false;
   draw();
@@ -473,6 +583,11 @@ $('tilesIn').onchange = async (e) => {
 };
 // Detail changes which tiles exist, so it re-runs the match. Tint and gaps only change how tiles are drawn.
 $('detail').oninput = () => { S.dirty = true; if (S.mode === 'frozen') reanalyze(); };
+$('sharp').onchange = () => { S.dirty = true; if (S.mode === 'frozen') reanalyze(); };
+$('unique').onclick = () => S.mode === 'frozen' && setUnique(!S.unique);
+$('wordsForm').onsubmit = (e) => { e.preventDefault(); applyWords($('words').value); };
+$('wordsClear').onclick = clearWords;
+$('keep').onchange = () => { if (S.subset) applyWords(S.wordsText); };
 for (const id of ['tint', 'gaps']) $(id).oninput = () => { if (S.mode === 'frozen' || S.kind === 'photo') draw(); };
 addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.target.closest('button, a, input, label') || S.mode === 'idle') return;

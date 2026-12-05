@@ -1,0 +1,9 @@
+{
+  "name": "mosaic-mirror-tools",
+  "private": true,
+  "type": "module",
+  "description": "Offline helpers: CLIP embeddings for the tile set (same model the browser uses).",
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2"
+  }
+}

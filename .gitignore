@@ -5,3 +5,4 @@ data/cache/
 .venv/
 .DS_Store
 results/screens/
+tools/node_modules/

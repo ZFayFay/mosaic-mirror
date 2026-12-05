@@ -210,8 +210,10 @@ def main() -> None:
     # Mean colours are measured on the saved JPEG so Python and the browser see the same pixels.
     saved = np.asarray(Image.open(out / "atlas.jpg").convert("RGB"))
     means = saved.reshape(ROWS, TILE, COLS, TILE, 3).mean((1, 3)).reshape(-1, 3)
-    for m, rgb in zip(meta, means):
+    quarters = saved.reshape(ROWS, TILE, COLS, TILE, 3).swapaxes(1, 2).reshape(-1, 2, TILE // 2, 2, TILE // 2, 3).mean((2, 4))
+    for m, rgb, q in zip(meta, means, quarters.reshape(-1, 12)):
         m["rgb"] = [round(float(v), 2) for v in rgb]
+        m["q"] = [round(float(v), 2) for v in q]          # quarter colours for pattern matching (TL, TR, BL, BR)
     (out / "tiles.json").write_text(json.dumps({
         "tile": TILE, "cols": COLS, "rows": ROWS,
         "source": "Art Institute of Chicago, open access (CC0)",

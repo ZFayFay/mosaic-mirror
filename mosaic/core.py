@@ -1,7 +1,8 @@
 """Photomosaic engine. The browser app (docs/app.js) follows the same steps.
 
 A frame is cut into a fine grid of cells. A tile covers 1x1, 2x2 or 4x4 cells.
-Each tile slot gets the artwork whose mean colour is closest to the slot's mean colour.
+Each tile slot gets the artwork that matches it best: by mean colour (round 1), or by the colours of
+its four quarters (round 2, "pattern" matching, the default).
 """
 from __future__ import annotations
 
@@ -15,7 +16,8 @@ from PIL import Image
 GRID_W, GRID_H = 128, 72     # fine cells (16:9)
 MAX_LEVEL = 2                # level 0 = 1 cell, level 1 = 2x2 cells, level 2 = 4x4 cells
 LUT_BINS = 32                # colour lookup table: 32 x 32 x 32 RGB bins
-TOP_K = 8                    # candidates kept per slot
+TOP_K = 8                    # candidates kept per slot (mean-colour matching)
+TOP_K_PATTERN = 32           # candidates taken from the lookup table, then re-ranked by pattern
 PENALTY_RADIUS = 2           # repeat penalty looks this many fine cells around a slot
 HYSTERESIS = 3.0             # CIELAB units a new tile must win by to replace the old one
 
@@ -42,6 +44,12 @@ class TileLibrary:
     rgb: np.ndarray           # (N, 3) mean colour
     lab: np.ndarray           # (N, 3) mean colour in CIELAB
     meta: list
+    quarters: np.ndarray = None   # (N, 4, 3) mean colour of each quarter: top-left, top-right, bottom-left, bottom-right
+
+    def __post_init__(self):
+        if self.quarters is None:
+            self.quarters = quarter_colours(self.pixels)
+        self.qlab = rgb_to_lab(self.quarters)
 
     def __len__(self) -> int:
         return len(self.rgb)
@@ -55,7 +63,8 @@ class TileLibrary:
         atlas = np.asarray(Image.open(folder / "atlas.jpg").convert("RGB"))
         px = atlas.reshape(rows, s, cols, s, 3).swapaxes(1, 2).reshape(-1, s, s, 3)[:len(info["tiles"])]
         rgb = np.array([t["rgb"] for t in info["tiles"]], np.float64)
-        return cls(px, rgb, rgb_to_lab(rgb), info["tiles"])
+        q = np.array([t["q"] for t in info["tiles"]], np.float64).reshape(-1, 4, 3) if "q" in info["tiles"][0] else None
+        return cls(px, rgb, rgb_to_lab(rgb), info["tiles"], q)
 
     @classmethod
     def from_folder(cls, folder: str | Path, size: int = 64) -> "TileLibrary":
@@ -77,7 +86,7 @@ class TileLibrary:
         return cls(px, rgb, rgb_to_lab(rgb), meta)
 
     def subset(self, idx: np.ndarray) -> "TileLibrary":
-        return TileLibrary(self.pixels[idx], self.rgb[idx], self.lab[idx], [self.meta[i] for i in idx])
+        return TileLibrary(self.pixels[idx], self.rgb[idx], self.lab[idx], [self.meta[i] for i in idx], self.quarters[idx])
 
     def resized(self, px: int) -> np.ndarray:
         """All tiles box-averaged to px x px (px must divide the tile size)."""
@@ -89,6 +98,13 @@ class TileLibrary:
             f = s // px
             cache[px] = self.pixels.reshape(len(self), px, f, px, f, 3).mean((2, 4)).round().astype(np.uint8)
         return cache[px]
+
+
+def quarter_colours(pixels: np.ndarray) -> np.ndarray:
+    """Mean colour of each quarter of each tile. (N, S, S, 3) -> (N, 4, 3), order TL, TR, BL, BR."""
+    n, s = len(pixels), pixels.shape[1]
+    q = pixels.reshape(n, 2, s // 2, 2, s // 2, 3).mean((2, 4), dtype=np.float64)
+    return q.reshape(n, 4, 3)
 
 
 # ---------------------------------------------------------------- frame -> slots
@@ -104,6 +120,28 @@ def to_grid(image: Image.Image, w: int = GRID_W, h: int = GRID_H) -> np.ndarray:
         nh = round(iw / r)
         image = image.crop((0, (ih - nh) // 2, iw, (ih - nh) // 2 + nh))
     return np.asarray(image.convert("RGB").resize((w, h), Image.BOX), np.float64)
+
+
+def to_grids(image: Image.Image, w: int = GRID_W, h: int = GRID_H):
+    """The frame at 2 px per fine cell (for patterns) and the fine grid made from it.
+
+    The browser does the same: it samples 2 px per cell, then averages each 2 x 2 block.
+    """
+    grid2 = to_grid(image, 2 * w, 2 * h)
+    return grid2, grid2.reshape(h, 2, w, 2, 3).mean((1, 3))
+
+
+def slot_quarters(grid2: np.ndarray, slots: np.ndarray) -> np.ndarray:
+    """Mean colour of each quarter of each slot, read from the 2 px-per-cell frame. (n, 4, 3)."""
+    out = np.empty((len(slots), 4, 3))
+    H2, W2 = grid2.shape[:2]
+    for lv in np.unique(slots[:, 2]):
+        s = 1 << int(lv)                                   # a quarter is s x s pixels at this resolution
+        q = grid2.reshape(H2 // s, s, W2 // s, s, 3).mean((1, 3))
+        m = slots[:, 2] == lv
+        qx, qy = 2 * slots[m, 0] // s, 2 * slots[m, 1] // s
+        out[m] = np.stack([q[qy, qx], q[qy, qx + 1], q[qy + 1, qx], q[qy + 1, qx + 1]], 1)
+    return out
 
 
 def _block_stats(grid_rgb: np.ndarray, grid_lab: np.ndarray, level: int):
@@ -214,6 +252,77 @@ def match_lut(colours_rgb: np.ndarray, lib: TileLibrary, lut: np.ndarray, bins: 
     return np.take_along_axis(cand, order, 1).astype(np.int32), np.take_along_axis(d, order, 1)
 
 
+def pattern_distance(q_lab: np.ndarray, tile_qlab: np.ndarray) -> np.ndarray:
+    """Root of the mean, over the 4 quarters, of the squared CIELAB distance. Broadcasts over leading axes."""
+    return np.sqrt(((q_lab - tile_qlab) ** 2).sum(-1).mean(-1))
+
+
+def match_pattern(quarters_rgb: np.ndarray, lib: TileLibrary, lut: np.ndarray, bins: int = LUT_BINS):
+    """Pattern shortcut: lookup-table candidates by mean colour, re-ranked by pattern distance.
+
+    The lut must be built with k = TOP_K_PATTERN. Returns (indices, distances), best first.
+    """
+    mean = quarters_rgb.mean(1)
+    q = np.clip((mean * bins / 256).astype(np.int64), 0, bins - 1)
+    cand = lut[(q[:, 0] * bins + q[:, 1]) * bins + q[:, 2]]
+    d = pattern_distance(rgb_to_lab(quarters_rgb)[:, None], lib.qlab[cand])
+    order = np.argsort(d, 1, kind="stable")
+    return np.take_along_axis(cand, order, 1).astype(np.int32), np.take_along_axis(d, order, 1)
+
+
+def match_pattern_exact(quarters_rgb: np.ndarray, lib: TileLibrary, k: int = TOP_K_PATTERN):
+    """Exact pattern search over every tile (slow, for checking the shortcut)."""
+    qlab = rgb_to_lab(quarters_rgb)
+    k = min(k, len(lib))
+    idx = np.empty((len(qlab), k), np.int32)
+    dist = np.empty((len(qlab), k))
+    for i in range(0, len(qlab), 512):
+        d = pattern_distance(qlab[i:i + 512, None], lib.qlab[None])
+        part = np.argpartition(d, k - 1, axis=1)[:, :k] if k < d.shape[1] else np.tile(np.arange(k), (len(d), 1))
+        pd = np.take_along_axis(d, part, 1)
+        order = np.argsort(pd, 1, kind="stable")
+        idx[i:i + 512] = np.take_along_axis(part, order, 1)
+        dist[i:i + 512] = np.take_along_axis(pd, order, 1)
+    return idx, dist
+
+
+def pattern_cost(quarters_rgb: np.ndarray, lib: TileLibrary) -> np.ndarray:
+    """Pattern distance from every slot to every tile, (n_slots, n_tiles)."""
+    qlab = rgb_to_lab(quarters_rgb)
+    out = np.empty((len(qlab), len(lib)))
+    for i in range(0, len(qlab), 512):
+        out[i:i + 512] = pattern_distance(qlab[i:i + 512, None], lib.qlab[None])
+    return out
+
+
+def max_uses(n_slots: int, n_tiles: int) -> int:
+    """How many times each tile may be used so that every slot can be filled."""
+    return max(1, -(-n_slots // n_tiles))
+
+
+def assign_unique(cost: np.ndarray) -> np.ndarray:
+    """Each tile used once (or the fewest times possible), lowest total cost. Exact (Jonker-Volgenant)."""
+    from scipy.optimize import linear_sum_assignment
+    n, m = cost.shape
+    k = max_uses(n, m)
+    rows, cols = linear_sum_assignment(np.tile(cost, (1, k)) if k > 1 else cost)
+    out = np.empty(n, np.int32)
+    out[rows] = cols % m
+    return out
+
+
+def greedy_unique(cost: np.ndarray) -> np.ndarray:
+    """Slots in drawing order, each takes the cheapest tile that has uses left."""
+    n, m = cost.shape
+    left = np.full(m, max_uses(n, m))
+    out = np.empty(n, np.int32)
+    for i in range(n):
+        c = np.where(left > 0, cost[i], np.inf)
+        out[i] = int(np.argmin(c))
+        left[out[i]] -= 1
+    return out
+
+
 def choose(slots: np.ndarray, cand: np.ndarray, grid_shape, penalty: bool = True,
            radius: int = PENALTY_RADIUS) -> np.ndarray:
     """Pick one tile per slot. With the repeat penalty, skip candidates already placed nearby."""
@@ -263,27 +372,46 @@ def render(slots: np.ndarray, tiles: np.ndarray, lib: TileLibrary, grid_shape, c
 
 
 def mosaic(image: Image.Image, lib: TileLibrary = None, threshold: float = 5.0, penalty: bool = True,
-           cell_px: int = 16, lut: np.ndarray = None) -> Image.Image:
-    """One call: picture in, mosaic out."""
+           cell_px: int = 16, lut: np.ndarray = None, pattern: bool = True, unique: bool = False) -> Image.Image:
+    """One call: picture in, mosaic out.
+
+    pattern: match the four quarters of each tile (default) instead of its mean colour only.
+    unique:  use each tile once (or as few times as possible), solved exactly. Slower; for prints.
+    lut:     a lookup table from build_lut(lib, k=TOP_K_PATTERN if pattern else TOP_K), to reuse across calls.
+    """
     lib = lib or TileLibrary.load()
-    grid = to_grid(image)
+    grid2, grid = to_grids(image)
     slots, colours = quadtree(grid, threshold)
-    cand, _ = match_lut(colours, lib, lut if lut is not None else build_lut(lib))
-    tiles = choose(slots, cand, grid.shape[:2], penalty)
+    if unique:
+        tiles = assign_unique(pattern_cost(slot_quarters(grid2, slots), lib))
+    elif pattern:
+        cand, _ = match_pattern(slot_quarters(grid2, slots), lib, lut if lut is not None else build_lut(lib, k=TOP_K_PATTERN))
+        tiles = choose(slots, cand, grid.shape[:2], penalty)
+    else:
+        cand, _ = match_lut(colours, lib, lut if lut is not None else build_lut(lib))
+        tiles = choose(slots, cand, grid.shape[:2], penalty)
     return Image.fromarray(render(slots, tiles, lib, grid.shape[:2], cell_px))
 
 
 def live_step(grid: np.ndarray, lib: TileLibrary, lut: np.ndarray, prev: dict, threshold: float = 5.0,
-              margin: float = HYSTERESIS):
+              margin: float = HYSTERESIS, grid2: np.ndarray = None):
     """One video frame, same order of operations as docs/engine.js.
 
     For each slot in drawing order: repeat penalty first, then hysteresis, and the tile that is kept
     counts as "already used" for the slots that follow.
     `prev` maps (x, y, level) to last frame's tile; the new mapping is returned.
+    With grid2 (the frame at 2 px per cell) it uses pattern matching; lut must then have k = TOP_K_PATTERN.
     """
     slots, colours = quadtree(grid, threshold)
-    cand, dist = match_lut(colours, lib, lut)
-    lab = rgb_to_lab(colours)
+    if grid2 is not None:
+        quarters = slot_quarters(grid2, slots)
+        cand, dist = match_pattern(quarters, lib, lut)
+        qlab = rgb_to_lab(quarters)
+        dist_to = lambda i, t: float(pattern_distance(qlab[i], lib.qlab[t]))
+    else:
+        cand, dist = match_lut(colours, lib, lut)
+        lab = rgb_to_lab(colours)
+        dist_to = lambda i, t: float(np.sqrt(((lab[i] - lib.lab[t]) ** 2).sum()))
     h, w = grid.shape[:2]
     owner = np.full((h, w), -1, np.int64)
     tiles = np.empty(len(slots), np.int32)
@@ -298,7 +426,7 @@ def live_step(grid: np.ndarray, lib: TileLibrary, lut: np.ndarray, prev: dict, t
                 pick, pick_d = c, d
                 break
         old = prev.get((x, y, lv))
-        if old is not None and np.sqrt(((lab[i] - lib.lab[old]) ** 2).sum()) <= pick_d + margin:
+        if old is not None and dist_to(i, old) <= pick_d + margin:
             pick = old
         tiles[i] = pick
         owner[y:y + s, x:x + s] = pick

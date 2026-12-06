@@ -39,7 +39,7 @@
   #credit a { color:var(--brass); }
 
   /* chrome over the wall */
-  #top { position:fixed; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:center; padding:12px 18px; pointer-events:none; }
+  #top { position:fixed; left:0; right:0; top:0; display:flex; justify-content:flex-end; align-items:center; padding:12px 18px; pointer-events:none; }
   #top > * { pointer-events:auto; }
   #top h1 { margin:0; font-weight:400; font-size:22px; text-shadow:0 1px 8px #000; }
   #top h1 em { color:var(--brass); }
@@ -109,7 +109,6 @@
 </div>
 
 <header id="top">
-  <h1 class="serif">Mosaic <em>Mirror</em></h1>
   <nav>
     <a href="https://github.com/ZFayFay/mosaic-mirror" target="_blank" rel="noopener">How it works</a>
   </nav>
@@ -130,7 +129,7 @@
   <button id="save" class="primary">Download print</button>
 </div>
 
-<div id="foot"><span id="hint">Tiles: <a href="https://www.artic.edu/open-access/open-access-images" target="_blank" rel="noopener">Art Institute of Chicago, open access (CC0)</a>.</span></div>
+<div id="foot"><span id="hint"></span></div>
 
 <!-- always-visible controls -->
 <div id="bar" hidden>
@@ -177,8 +176,8 @@
 </aside>
 
 <div id="start">
-  <h2 class="serif">See yourself in <span id="count">thousands of</span> artworks.</h2>
-  <p>Tiles are public-domain artworks from the Art Institute of Chicago, NASA space images, or your own photos. The picture is built on your device. Nothing is uploaded.</p>
+  <h2 class="serif">See yourself in <span id="count">thousands of</span> pictures.</h2>
+  <p>The picture is built on your device. Nothing is uploaded.</p>
   <div class="row">
     <button id="camBtn" class="primary" disabled>Start camera</button>
     <label class="btn">Use a photo<input id="photoIn" type="file" accept="image/*" disabled></label>
@@ -186,6 +185,6 @@
   </div>
   <div id="msg" role="status">Loading tiles…</div>
 </div>
-<script type="module" src="app.js?v7"></script>
+<script type="module" src="app.js?v8"></script>
 </body>
 </html>

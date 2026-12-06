@@ -3,9 +3,9 @@
 // Booth layout: tiny tiles inside the print frame (and wherever there is detail), tiles growing in steps of 2x
 // toward the edges of the screen, each small picture recoloured toward the colour it stands for,
 // and a slow colour shift over the whole picture.
-// '?v7' makes browsers fetch the new files after an update instead of an old saved copy.
-import { Engine } from './engine.js?v7';
-import * as words from './words.js?v7';
+// '?v8' makes browsers fetch the new files after an update instead of an old saved copy.
+import { Engine } from './engine.js?v8';
+import * as words from './words.js?v8';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('view'), msg = $('msg'), frameEl = $('frame');
@@ -260,17 +260,13 @@ async function loadImage(src) { const im = new Image(); im.src = src; await im.d
 
 // Built-in tile sets. Each lives in its own folder with the same files (tiles.json, atlas.jpg, hd.json, atlas_hd.jpg, clip.bin).
 const SETS = {
-  art: { dir: 'tiles/', prompt: 'a painting of ', linkText: 'See it at the Art Institute of Chicago',
-         credit: 'Tiles: <a href="https://www.artic.edu/open-access/open-access-images" target="_blank" rel="noopener">Art Institute of Chicago, open access (CC0)</a>.',
-         print: 'artworks: Art Institute of Chicago, open access (CC0)' },
-  nasa: { dir: 'tiles/nasa/', prompt: 'a photo of ', linkText: 'See it in the NASA library',
-          credit: 'Tiles: <a href="https://images.nasa.gov/" target="_blank" rel="noopener">NASA Image and Video Library</a> (not endorsed by NASA).',
-          print: 'images: NASA Image and Video Library (not endorsed by NASA)' },
+  art: { dir: 'tiles/', prompt: 'a painting of ', linkText: 'See it at the Art Institute of Chicago', },
+  nasa: { dir: 'tiles/nasa/', prompt: 'a photo of ', linkText: 'See it in the NASA library', },
 };
 
 async function loadSet(id) {
   if (S.sets[id]) return S.sets[id];
-  const def = SETS[id], info = await (await fetch(def.dir + 'tiles.json?v7')).json();
+  const def = SETS[id], info = await (await fetch(def.dir + 'tiles.json?v8')).json();
   const image = await loadImage(def.dir + 'atlas.jpg');
   const rgb = new Float64Array(info.tiles.length * 3), quarters = new Float64Array(info.tiles.length * 12);
   info.tiles.forEach((t, i) => { rgb.set(t.rgb, 3 * i); quarters.set(t.q, 12 * i); });
@@ -279,7 +275,7 @@ async function loadSet(id) {
   // the HD set loads in the background; the wall works without it
   (async () => {
     try {
-      const hd = await (await fetch(def.dir + 'hd.json?v7')).json();
+      const hd = await (await fetch(def.dir + 'hd.json?v8')).json();
       lib.hd = { ids: hd.ids, cols: hd.cols, tile: hd.tile, image: await loadImage(def.dir + 'atlas_hd.jpg') };
       if (S.lib === lib) {
         uploadHd(lib);
@@ -422,15 +418,12 @@ function makeEngine() {
   if (S.frame) computeCaps();
 }
 
+// The screen stays plain: the footer only shows short status messages and tips, never credits.
+// Credits are one tap away (tap a tile when the print is frozen) and in the README.
 function showHint() {
-  const L = S.lib, hint = $('hint');
-  let text = L.kind === 'set'
-    ? L.credit
-    : `Tiles: ${L.n.toLocaleString()} of your own pictures. They stay on this device.` + (L.n < 200 ? ' Add 200 or more for a sharper result.' : '');
-  if (S.subset) text += ` Made of <b>${escapeHtml(S.wordsText)}</b>: the ${S.subset.length.toLocaleString()} closest tiles.`;
-  hint.innerHTML = text;
+  const L = S.lib;
+  $('hint').textContent = L.kind === 'custom' && L.n < 200 ? 'Tip: add 200 or more photos for a sharper result.' : '';
 }
-const escapeHtml = (t) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function useLibrary(lib) {
   S.lib = lib;
@@ -561,7 +554,7 @@ function runUnique() {
   ids.forEach((c, k) => q.set(e.slotQLab.subarray(12 * c, 12 * c + 12), 12 * k));
   setBadge(`PLACING ${n.toLocaleString()} ARTWORKS… (5–20 S)`);
   $('save').disabled = true;
-  worker = new Worker('assign-worker.js?v7', { type: 'module' });
+  worker = new Worker('assign-worker.js?v8', { type: 'module' });
   worker.onmessage = (m) => {
     if (job !== uniqueJob || S.mode !== 'frozen') return;
     e.setTilesAt(ids, m.data.tiles);
@@ -768,7 +761,7 @@ function download(blob, name) {
 }
 
 function savePrint() {
-  // Re-draw only the print frame, large (up to 64 px per fine cell, 4,096 px on the long side), with a credit strip.
+  // Re-draw only the print frame, large (up to 64 px per fine cell, 4,096 px on the long side). Plain: no text on it.
   const f = S.frame, max = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), 4096);
   const cell = Math.max(8, Math.min(64, Math.floor(max / Math.max(f.w, f.h))));
   const keep = { w: canvas.width, h: canvas.height, view: S.view };
@@ -781,19 +774,9 @@ function savePrint() {
   }
   S.view = { x: f.x / S.gw, y: f.y / S.gh, w: f.w / S.gw, h: f.h / S.gh };
   draw();
-  const out = document.createElement('canvas'), strip = Math.round(Math.max(canvas.width, canvas.height) * 0.03);
-  out.width = canvas.width; out.height = canvas.height + strip;
-  const c = out.getContext('2d');
-  c.drawImage(canvas, 0, 0);
-  c.fillStyle = '#0b0a08'; c.fillRect(0, canvas.height, out.width, strip);
-  c.fillStyle = '#efe9dc'; c.font = `${Math.round(strip * 0.5)}px Georgia, serif`; c.textBaseline = 'middle';
-  c.fillText('Mosaic Mirror', strip * 0.5, canvas.height + strip / 2);
-  c.textAlign = 'right'; c.fillStyle = '#a39a88'; c.font = `${Math.round(strip * 0.36)}px system-ui, sans-serif`;
-  const parts = [];
-  if (S.unique && S.uniqueInfo) parts.push(S.uniqueInfo.uses === 1 ? 'each artwork used once' : `each used at most ${S.uniqueInfo.uses} times`);
-  if (S.subset) parts.push(`made of “${S.wordsText}”`);
-  if (S.lib.kind === 'set') parts.push(S.lib.print);
-  c.fillText(parts.join(' · '), out.width - strip * 0.5, canvas.height + strip / 2);
+  const out = document.createElement('canvas');
+  out.width = canvas.width; out.height = canvas.height;
+  out.getContext('2d').drawImage(canvas, 0, 0);
   S.lastPrint = [out.width, out.height];
   out.toBlob((b) => download(b, 'mosaic-mirror-print.png'), 'image/png');
   } finally {

@@ -46,7 +46,7 @@ export async function textVector(text, onProgress = () => {}) {
 
 // Unit vectors for a built-in tile set (its clip.bin): n * 512 numbers.
 export async function setVectors(dir, n) {
-  const buf = new Int8Array(await (await fetch(dir + 'clip.bin?v7')).arrayBuffer());
+  const buf = new Int8Array(await (await fetch(dir + 'clip.bin?v8')).arrayBuffer());
   const out = new Float32Array(n * D);
   for (let i = 0; i < n; i++) out.set(normalize(buf.subarray(i * D, (i + 1) * D)), i * D);
   return out;

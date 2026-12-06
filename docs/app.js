@@ -146,7 +146,7 @@ function uploadHd(lib) {
   if (!hd || !hd.image) return;
   gl.activeTexture(gl.TEXTURE0 + UNITS.hd);
   mipmapped(hd.image);
-  gl.uniform2f(U.uHdGrid, hd.cols, hd.cols);
+  gl.uniform2f(U.uHdGrid, hd.cols, hd.rows || hd.cols);
   gl.uniform1f(U.uHdPx, hd.tile);
   const map = new Uint8Array(lib.n * 4);
   hd.ids.forEach((id, k) => { map[4 * id] = k % hd.cols; map[4 * id + 1] = Math.floor(k / hd.cols); map[4 * id + 2] = 255; map[4 * id + 3] = 255; });
@@ -276,46 +276,92 @@ async function loadMuseum() {
   return lib;
 }
 
-// Build a tile library from the visitor's own pictures. Files are read locally and never leave the page.
-// The first 256 also get a 256 px copy, so big tiles stay sharp.
-async function libraryFromFiles(files, onProgress) {
-  const T = 64, cols = 64, maxTiles = 4096, HT = 256, HC = 16;
-  files = [...files].filter((f) => f.type.startsWith('image/')).slice(0, maxTiles);
-  if (!files.length) throw new Error('No image files found.');
+// Build a tile library from the visitor's own pictures (picked one by one, as a folder, or dropped).
+// Files are read on this device and never leave the page. Up to 4,096 photos; from a bigger folder,
+// 4,096 are taken evenly across it. 256 of them, spread across the set, also get a 256 px copy for big tiles.
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif|tiff?)$/i;
+const isImage = (f) => (f.type.startsWith('image/') || IMAGE_EXT.test(f.name)) && !f.name.startsWith('.')
+  && !(f.webkitRelativePath || f.relPath || '').split('/').some((part) => part.startsWith('.'));   // skip hidden files and folders
+
+async function decode(file, width) {
+  try { return await createImageBitmap(file, { resizeWidth: width, resizeQuality: 'medium' }); }   // fast: decodes small
+  catch { return await createImageBitmap(file); }                                                  // browsers without resize options
+}
+
+async function libraryFromFiles(fileList, onProgress) {
+  const T = 64, cols = 64, maxTiles = 4096, HT = 256, HC = 16, HD_MAX = HC * HC;
+  let files = [...fileList].filter(isImage);
+  if (!files.length) throw new Error('No photos found there.');
+  if (files.length > maxTiles) { const step = files.length / maxTiles; files = Array.from({ length: maxTiles }, (_, k) => files[Math.floor(k * step)]); }
+  const hdStride = Math.max(1, Math.ceil(files.length / HD_MAX));
   const rows = Math.ceil(files.length / cols);
   const atlas = document.createElement('canvas');
   atlas.width = cols * T; atlas.height = rows * T;
   const ctx = atlas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
+  const hdRows = Math.ceil(Math.min(HD_MAX, Math.ceil(files.length / hdStride)) / HC);
   const hdCanvas = document.createElement('canvas');
-  hdCanvas.width = hdCanvas.height = HC * HT;
+  hdCanvas.width = HC * HT; hdCanvas.height = hdRows * HT;
   const hctx = hdCanvas.getContext('2d');
   hctx.imageSmoothingQuality = 'high';
   const rgb = [], quarters = [], meta = [], hdIds = [];
-  for (const f of files) {
-    let bmp;
-    try { bmp = await createImageBitmap(f); } catch { continue; }       // skip files the browser cannot decode
-    const i = meta.length, m = Math.min(bmp.width, bmp.height), sx = (bmp.width - m) / 2, sy = (bmp.height - m) / 2;
-    const dx = (i % cols) * T, dy = Math.floor(i / cols) * T;
-    ctx.drawImage(bmp, sx, sy, m, m, dx, dy, T, T);
-    if (hdIds.length < HC * HC) { const k = hdIds.length; hctx.drawImage(bmp, sx, sy, m, m, (k % HC) * HT, Math.floor(k / HC) * HT, HT, HT); hdIds.push(i); }
-    bmp.close();
-    const px = ctx.getImageData(dx, dy, T, T).data;
-    const q = new Float64Array(12);                     // quarter colours: TL, TR, BL, BR
-    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
-      const p = 4 * (y * T + x), k = 3 * (2 * (y >= T / 2) + (x >= T / 2));
-      q[k] += px[p]; q[k + 1] += px[p + 1]; q[k + 2] += px[p + 2];
-    }
-    const per = (T * T) / 4;
-    for (let k = 0; k < 12; k++) q[k] /= per;
-    rgb.push((q[0] + q[3] + q[6] + q[9]) / 4, (q[1] + q[4] + q[7] + q[10]) / 4, (q[2] + q[5] + q[8] + q[11]) / 4);
-    quarters.push(...q);
-    meta.push({ t: f.name });
-    if (i % 20 === 0) { onProgress(i, files.length); await new Promise(requestAnimationFrame); }
+  let skipped = 0;
+  const B = 6;                                          // decode a few at a time
+  for (let b = 0; b < files.length; b += B) {
+    const batch = files.slice(b, b + B);
+    const bmps = await Promise.all(batch.map((f, j) => decode(f, (b + j) % hdStride === 0 ? 384 : 128).catch(() => null)));
+    bmps.forEach((bmp, j) => {
+      if (!bmp) { skipped++; return; }                  // a file the browser cannot read (for example HEIC outside Safari)
+      const f = batch[j], i = meta.length, m = Math.min(bmp.width, bmp.height), sx = (bmp.width - m) / 2, sy = (bmp.height - m) / 2;
+      const dx = (i % cols) * T, dy = Math.floor(i / cols) * T;
+      ctx.drawImage(bmp, sx, sy, m, m, dx, dy, T, T);
+      if ((b + j) % hdStride === 0 && hdIds.length < hdRows * HC) {
+        const k = hdIds.length; hctx.drawImage(bmp, sx, sy, m, m, (k % HC) * HT, Math.floor(k / HC) * HT, HT, HT); hdIds.push(i);
+      }
+      bmp.close();
+      const px = ctx.getImageData(dx, dy, T, T).data;
+      const q = new Float64Array(12);                   // quarter colours: TL, TR, BL, BR
+      for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+        const p = 4 * (y * T + x), k = 3 * (2 * (y >= T / 2) + (x >= T / 2));
+        q[k] += px[p]; q[k + 1] += px[p + 1]; q[k + 2] += px[p + 2];
+      }
+      const per = (T * T) / 4;
+      for (let k = 0; k < 12; k++) q[k] /= per;
+      rgb.push((q[0] + q[3] + q[6] + q[9]) / 4, (q[1] + q[4] + q[7] + q[10]) / 4, (q[2] + q[5] + q[8] + q[11]) / 4);
+      quarters.push(...q);
+      meta.push({ t: f.webkitRelativePath || f.relPath || f.name });
+    });
+    onProgress(Math.min(files.length, b + B), files.length);
+    await new Promise(requestAnimationFrame);
   }
-  if (!meta.length) throw new Error('None of those files could be read as images.');
-  return { kind: 'custom', n: meta.length, cols, rows, tile: T, rgb: new Float64Array(rgb), quarters: new Float64Array(quarters), meta, image: atlas,
-           hd: { ids: hdIds, cols: HC, tile: HT, image: hdCanvas } };
+  if (!meta.length) throw new Error(`None of those ${files.length} files could be read. HEIC photos open in Safari, or export them as JPEG.`);
+  return { kind: 'custom', n: meta.length, cols, rows, tile: T, rgb: new Float64Array(rgb), quarters: new Float64Array(quarters), meta, image: atlas, skipped,
+           hd: { ids: hdIds, cols: HC, rows: hdRows, tile: HT, image: hdCanvas } };
+}
+
+// All files inside dropped folders (and loose dropped files), walking subfolders.
+async function filesFromDrop(items) {
+  const out = [], walk = async (entry, path) => {
+    if (entry.isFile) { const f = await new Promise((res, rej) => entry.file(res, rej)).catch(() => null); if (f) { f.relPath = path + f.name; out.push(f); } return; }
+    if (!entry.isDirectory) return;
+    const reader = entry.createReader();
+    for (;;) {                                          // readEntries returns the folder in chunks
+      const batch = await new Promise((res, rej) => reader.readEntries(res, rej)).catch(() => []);
+      if (!batch.length) break;
+      for (const e of batch) await walk(e, path + entry.name + '/');
+    }
+  };
+  for (const e of items.map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean)) await walk(e, '');
+  return out;
+}
+
+async function loadOwnPhotos(files) {
+  const hint = $('hint');
+  try {
+    const lib = await libraryFromFiles(files, (i, n) => { hint.textContent = `Reading your photos… ${i.toLocaleString()} of ${n.toLocaleString()}`; });
+    useLibrary(lib);
+    if (lib.skipped) hint.textContent += ` ${lib.skipped} ${lib.skipped === 1 ? 'file' : 'files'} could not be read (HEIC photos open in Safari).`;
+  } catch (err) { hint.textContent = err.message; }
 }
 
 // The engine works on the whole library, or on the tiles chosen with words.
@@ -807,13 +853,7 @@ $('back').onclick = () => setFrozen(false);
 $('save').onclick = savePrint;
 $('rec').onclick = record;
 $('museum').onclick = () => useLibrary(S.museum);
-$('tilesIn').onchange = async (e) => {
-  const hint = $('hint');
-  try {
-    useLibrary(await libraryFromFiles(e.target.files, (i, n) => { hint.textContent = `Reading your pictures… ${i} of ${n}`; }));
-  } catch (err) { hint.textContent = err.message; }
-  e.target.value = '';
-};
+for (const id of ['tilesIn', 'folderIn']) $(id).onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) await loadOwnPhotos(files); };
 // Detail changes which tiles exist, so it re-runs the match. Colour match and grout only change how tiles are drawn.
 $('detail').oninput = () => { S.dirty = true; if (S.mode === 'frozen') reanalyze(); };
 $('sharp').onchange = () => { S.dirty = true; if (S.mode === 'frozen') reanalyze(); };
@@ -840,10 +880,15 @@ addEventListener('resize', () => {
   }, 150);
 });
 addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => {                      // drop one picture to use it as the subject
+// Drop a folder (or several photos) to use them as tiles; drop one photo to use it as the subject.
+addEventListener('drop', async (e) => {
   e.preventDefault();
-  const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
-  if (f) usePhoto(f);
+  const items = [...e.dataTransfer.items];
+  const hasFolder = items.some((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()?.isDirectory);
+  const images = [...e.dataTransfer.files].filter(isImage);
+  if (hasFolder) { if (S.lib) await loadOwnPhotos(await filesFromDrop(items)); }
+  else if (images.length > 1) { if (S.lib) await loadOwnPhotos(images); }
+  else if (images.length === 1) usePhoto(images[0]);
 });
 
 (async function boot() {

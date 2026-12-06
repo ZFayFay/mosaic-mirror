@@ -68,6 +68,7 @@
   .words { display:flex; gap:6px; flex-wrap:wrap; }
   .words input[type=text], .words select { font:inherit; color:var(--ink); background:#0b0a08; border:1px solid var(--line); border-radius:999px; padding:7px 14px; }
   .words input[type=text] { flex:1 1 150px; min-width:0; }
+  .tip { color:var(--dim); font-size:13px; margin:8px 0 0; }
   #studioClose { position:absolute; right:14px; top:12px; }
 
   /* start screen */
@@ -138,9 +139,11 @@
     <button id="wordsClear" type="button" hidden title="Use all tiles again">×</button>
   </form>
   <div class="stack" style="margin-top:10px">
-    <label class="btn">Use my photos as tiles<input id="tilesIn" type="file" accept="image/*" multiple></label>
+    <label class="btn" title="Every photo in the folder and its subfolders">Choose a folder of photos<input id="folderIn" type="file" webkitdirectory multiple></label>
+    <label class="btn">Choose photos<input id="tilesIn" type="file" accept="image/*" multiple></label>
     <button id="museum" hidden>Museum tiles</button>
   </div>
+  <p class="tip">Your photos become the tiles. You can also drag a folder onto the page. Photos stay on this device.</p>
   <h2>More</h2>
   <div class="stack">
     <button id="rec">Record 10 s</button>

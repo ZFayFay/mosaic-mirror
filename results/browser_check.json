@@ -7,16 +7,16 @@
    128,
    80
   ],
-  "fps": 8.714724722162314,
-  "analyzeMs": 19.522984410355907,
-  "drawMs": 0.07912920769736033,
-  "tiles": 1213,
+  "fps": 10.113505497349319,
+  "analyzeMs": 16.844525102424843,
+  "drawMs": 0.07433337471720951,
+  "tiles": 1156,
   "frames": 43,
   "levels": [
-   160,
-   880,
-   146,
-   46,
+   68,
+   903,
+   150,
+   45,
    5
   ]
  },
@@ -26,28 +26,28 @@
    128,
    80
   ],
-  "fps": 9.497029962882701,
-  "analyzeMs": 9.24665401278643,
-  "drawMs": 0.03912720559758384,
-  "tiles": 1435,
+  "fps": 10.542320338492429,
+  "analyzeMs": 9.13201367441397,
+  "drawMs": 0.06986944888044039,
+  "tiles": 1423,
   "frames": 62,
   "levels": [
-   416,
-   848,
-   126,
+   392,
+   862,
+   124,
    37,
    8
   ]
  },
  "print_max_tile_level": 1,
  "canvas_covers_window": true,
- "credit": "Inaba: Shirai Gonpachi Leaves His Home (Shirai Gonpachi hongoku o tachinoku, Inaba), section of sheet no. 12 from the se\nUtagawa Hiroshige, 1852\nSee it at the Art Institute of Chicago",
+ "credit": "For\u00eat de Compi\u00e8gne\nBerthe Morisot, 1885\nSee it at the Art Institute of Chicago",
  "zoom_view_w": 0.18291992791174108,
  "unique": {
-  "print_slots": 1155,
+  "print_slots": 1161,
   "max_use": 1,
   "allowed": 1,
-  "ms": 1932,
+  "ms": 1629,
   "badge": "EACH ARTWORK ONCE"
  },
  "unique_off_restores_snap": true,
@@ -65,6 +65,11 @@
  "photo": {
   "kind": "photo",
   "tiles": 1558
+ },
+ "folder_tiles": {
+  "n": 100,
+  "skipped": 0,
+  "hd": 100
  },
  "custom_tiles": {
   "n": 60,

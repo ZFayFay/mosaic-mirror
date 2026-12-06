@@ -54,8 +54,16 @@ export class Engine {
   // gw, gh: fine grid size (multiples of 4).
   // lib.rgb: mean colour of every tile (n * 3). lib.quarters: colours of the 4 quarters (n * 12, TL TR BL BR).
   // ids (optional): the global atlas index of each tile, when the engine only uses a subset of the library.
-  constructor(gw, gh, lib, ids = null) {
+  // opts.maxLevel: biggest tile = 2^maxLevel fine cells (default 2; the booth uses 4). gw, gh: multiples of 2^maxLevel.
+  // opts.hd: { local: tile numbers (in this library) that have a high-resolution version, fromLevel }:
+  //          tiles at fromLevel and above are chosen among those only, so big tiles stay sharp.
+  constructor(gw, gh, lib, ids = null, opts = {}) {
     this.gw = gw; this.gh = gh;
+    this.maxLevel = opts.maxLevel ?? MAX_LEVEL;
+    this.penaltyRadius = opts.penaltyRadius ?? PENALTY_RADIUS;   // the booth uses a wider radius: more different pictures side by side
+    this.minCap = null; this.maxCap = null;
+    const step = 1 << this.maxLevel;
+    if (gw % step || gh % step) throw new Error(`grid ${gw}x${gh} must be a multiple of ${step}`);
     const n = this.n = lib.rgb.length / 3;
     this.ids = ids || Int32Array.from({ length: n }, (_, i) => i);
     this.kMean = Math.min(TOP_K, n); this.kPat = Math.min(TOP_K_PATTERN, n);
@@ -67,6 +75,15 @@ export class Engine {
     }
     // sorted, so its first kMean entries are the mean-colour list. Reused if the caller kept one for this library.
     this.lut = lib.lut && lib.lut.length === LUT_BINS ** 3 * this.kPat ? lib.lut : buildLut(this.tileLab, n, this.kPat);
+    this.hd = null;
+    if (opts.hd && opts.hd.local.length >= 8) {
+      const loc = Int32Array.from(opts.hd.local), m = loc.length, lab = new Float64Array(m * 3);
+      loc.forEach((t, i) => lab.set(this.tileLab.subarray(3 * t, 3 * t + 3), 3 * i));
+      const k = Math.min(TOP_K_PATTERN, m);
+      const lut = opts.hd.lut && opts.hd.lut.length === LUT_BINS ** 3 * k ? opts.hd.lut : buildLut(lab, m, k);
+      opts.hd.lut = lut;                                  // the caller may keep it for next time
+      this.hd = { local: loc, lut, k, fromLevel: opts.hd.fromLevel ?? 3 };
+    }
     const cells = gw * gh;
     this.index = new Uint8Array(cells * 4);        // per fine cell: atlas index (2 bytes), level, 255
     this.color = new Uint8Array(cells * 4);        // per fine cell: mean colour of its slot
@@ -80,7 +97,7 @@ export class Engine {
     // sums per level: r g b L a b L2 a2 b2
     this.sum = [];
     this.prevTile = []; this.prevStamp = []; this.wasSplit = [];
-    for (let lv = 0; lv <= MAX_LEVEL; lv++) {
+    for (let lv = 0; lv <= this.maxLevel; lv++) {
       const m = (gw >> lv) * (gh >> lv);
       this.sum.push(new Float64Array(m * 9));
       this.prevTile.push(new Int32Array(m).fill(-1));
@@ -89,6 +106,24 @@ export class Engine {
     }
     this._lab = new Float64Array(3); this._q = new Float64Array(12); this._qrgb = new Float64Array(12);
     this._cd = new Float64Array(TOP_K_PATTERN); this._ci = new Int32Array(TOP_K_PATTERN);
+  }
+
+  // Allowed tile sizes per fine cell (levels). A block is always split above maxCap, and never split at or below minCap;
+  // in between, it splits where the picture has detail. Pass null to go back to detail only.
+  // The max cap of a block is the smallest over all its cells, so a big tile never spills into a zone of small tiles.
+  setCaps(minCap, maxCap) {
+    this.minCap = minCap; this.maxCap = maxCap; this.maxCapBlock = null;
+    if (!maxCap) return;
+    const { gw, gh } = this, blocks = [maxCap];
+    for (let lv = 1; lv <= this.maxLevel; lv++) {
+      const w = gw >> lv, h = gh >> lv, cw = gw >> (lv - 1), src = blocks[lv - 1], dst = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const a = 2 * y * cw + 2 * x;
+        dst[y * w + x] = Math.min(src[a], src[a + 1], src[a + cw], src[a + cw + 1]);
+      }
+      blocks.push(dst);
+    }
+    this.maxCapBlock = blocks;
   }
 
   resetMemory() { for (const p of this.prevStamp) p.fill(-10); for (const w of this.wasSplit) w.fill(0); }
@@ -111,7 +146,7 @@ export class Engine {
       s0[o + 6] = lab[0] * lab[0]; s0[o + 7] = lab[1] * lab[1]; s0[o + 8] = lab[2] * lab[2];
     }
     // 2. coarser levels: add up the four children
-    for (let lv = 1; lv <= MAX_LEVEL; lv++) {
+    for (let lv = 1; lv <= this.maxLevel; lv++) {
       const w = gw >> lv, h = gh >> lv, cw = gw >> (lv - 1), src = sum[lv - 1], dst = sum[lv];
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const o = 9 * (y * w + x), a = 9 * (2 * y * cw + 2 * x), b = a + 9, c = a + 9 * cw, d = c + 9;
@@ -122,13 +157,18 @@ export class Engine {
     this.count = 0;
     this.owner.fill(-1);
     this._opts = { threshold, pattern, penalty, hysteresis, splitStick };
-    const top = 1 << MAX_LEVEL;
-    for (let y = 0; y < gh; y += top) for (let x = 0; x < gw; x += top) this._visit(x, y, MAX_LEVEL);
+    const top = 1 << this.maxLevel;
+    for (let y = 0; y < gh; y += top) for (let x = 0; x < gw; x += top) this._visit(x, y, this.maxLevel);
     return this.count;
   }
 
   _visit(x, y, lv) {
     const s = 1 << lv, w = this.gw >> lv, bi = (y >> lv) * w + (x >> lv), o = 9 * bi, sm = this.sum[lv], cells = s * s;
+    if (lv > 0 && this.maxCap) {
+      const h = s >> 1, c = (y + h) * this.gw + x + h;          // min cap at the block's centre, max cap over the whole block
+      if (lv > this.maxCapBlock[lv][bi]) { this._split(x, y, lv, bi); return; }
+      if (lv <= this.minCap[c]) { this.wasSplit[lv][bi] = 0; this._place(x, y, lv, sm[o] / cells, sm[o + 1] / cells, sm[o + 2] / cells, bi); return; }
+    }
     if (lv > 0) {
       // detail = RMS CIELAB distance of the fine cells to the block mean
       let v = 0;
@@ -177,22 +217,30 @@ export class Engine {
     return Math.sqrt(dl * dl + da * da + db * db);
   }
 
+  _split(x, y, lv, bi) {
+    this.wasSplit[lv][bi] = 1;
+    const h = 1 << (lv - 1);
+    this._visit(x, y, lv - 1); this._visit(x + h, y, lv - 1); this._visit(x, y + h, lv - 1); this._visit(x + h, y + h, lv - 1);
+  }
+
   _place(x, y, lv, r, g, b, bi) {
-    const { gw, gh, lut, owner, ids, _cd: cd, _ci: ci } = this;
-    const s = 1 << lv, B = LUT_BINS, kLut = this.kPat, k = this._opts.pattern ? this.kPat : this.kMean;
+    const { gw, gh, owner, ids, _cd: cd, _ci: ci } = this;
+    const big = this.hd && lv >= this.hd.fromLevel;
+    const lut = big ? this.hd.lut : this.lut, kLut = big ? this.hd.k : this.kPat;
+    const s = 1 << lv, B = LUT_BINS, k = big ? this.hd.k : this._opts.pattern ? this.kPat : this.kMean;
     rgb2lab(r, g, b, this._lab, 0);
     this._quarters(x, y, lv);
     // candidates from the lookup table, re-ranked by true distance (stable insertion sort)
     const q = (Math.min(B - 1, Math.floor(r * B / 256)) * B + Math.min(B - 1, Math.floor(g * B / 256))) * B + Math.min(B - 1, Math.floor(b * B / 256));
     for (let j = 0; j < k; j++) {
-      const t = lut[q * kLut + j], d = this._dist(t);
+      const t = big ? this.hd.local[lut[q * kLut + j]] : lut[q * kLut + j], d = this._dist(t);
       let i = j;
       while (i > 0 && cd[i - 1] > d) { cd[i] = cd[i - 1]; ci[i] = ci[i - 1]; i--; }
       cd[i] = d; ci[i] = t;
     }
     let pick = ci[0], pickD = cd[0];
     if (this._opts.penalty) {
-      const R = Math.max(PENALTY_RADIUS, s), x0 = Math.max(0, x - R), x1 = Math.min(gw, x + s + R), y0 = Math.max(0, y - R), y1 = Math.min(gh, y + s + R);
+      const R = Math.max(this.penaltyRadius, s), x0 = Math.max(0, x - R), x1 = Math.min(gw, x + s + R), y0 = Math.max(0, y - R), y1 = Math.min(gh, y + s + R);
       for (let j = 0; j < k; j++) {
         const t = ids[ci[j]];
         let used = false;
@@ -201,8 +249,9 @@ export class Engine {
       }
     }
     if (this._opts.hysteresis && this.prevStamp[lv][bi] === this.frame - 1) {
+      // keep last frame's tile if it is still close enough, unless a neighbour now shows the same artwork
       const p = this.prevTile[lv][bi];
-      if (this._dist(p) <= pickD + HYSTERESIS) pick = p;
+      if (this._dist(p) <= pickD + HYSTERESIS && !(this._opts.penalty && this._usedNear(x, y, s, ids[p]))) pick = p;
     }
     this.prevTile[lv][bi] = pick; this.prevStamp[lv][bi] = this.frame;
     const c = this.count++;
@@ -210,6 +259,13 @@ export class Engine {
     this.local[c] = pick;
     this.slotQLab.set(this._q, 12 * c);
     this._paint(c, ids[pick], Math.round(r), Math.round(g), Math.round(b));
+  }
+
+  _usedNear(x, y, s, atlasId) {
+    const { gw, gh, owner } = this, R = Math.max(this.penaltyRadius, s);
+    for (let yy = Math.max(0, y - R); yy < Math.min(gh, y + s + R); yy++)
+      for (let xx = Math.max(0, x - R); xx < Math.min(gw, x + s + R); xx++) if (owner[yy * gw + xx] === atlasId) return true;
+    return false;
   }
 
   _paint(c, atlasId, rr, gg, bb) {
@@ -234,6 +290,11 @@ export class Engine {
     this.count = s.count;
     this.index.set(s.index); this.color.set(s.color); this.owner.set(s.owner);
     this.slots.set(s.slots); this.tiles.set(s.tiles); this.local.set(s.local); this.slotQLab.set(s.q);
+  }
+
+  // Replace the tiles of some slots (slot numbers, local tile numbers), e.g. with the "each artwork once" answer.
+  setTilesAt(slotIds, localTiles) {
+    slotIds.forEach((c, k) => { this.local[c] = localTiles[k]; this._paint(c, this.ids[localTiles[k]]); });
   }
 
   // Replace the tile of every slot (local tile numbers), e.g. with the "each artwork once" answer.

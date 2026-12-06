@@ -426,7 +426,7 @@ def live_step(grid: np.ndarray, lib: TileLibrary, lut: np.ndarray, prev: dict, t
                 pick, pick_d = c, d
                 break
         old = prev.get((x, y, lv))
-        if old is not None and dist_to(i, old) <= pick_d + margin:
+        if old is not None and dist_to(i, old) <= pick_d + margin and old not in used:   # not if a neighbour now shows it
             pick = old
         tiles[i] = pick
         owner[y:y + s, x:x + s] = pick

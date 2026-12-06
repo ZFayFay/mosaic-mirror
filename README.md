@@ -8,7 +8,7 @@ Point your webcam at yourself. Every part of the picture is replaced by a small 
 
 *Left: the target. Middle: same-size tiles. Right: this project, with the same number of tiles (small ones where there is detail).*
 
-![The app: a frozen print, zoomed in, with the credit of the tapped tile](results/app.jpg)
+![The booth screen: tiny tiles inside the print frame, bigger ones toward the edges (demo picture, colour shift on)](results/app.jpg)
 
 ## Try it
 
@@ -19,23 +19,28 @@ Point your webcam at yourself. Every part of the picture is replaced by a small 
 ```bash
 git clone https://github.com/ZFayFay/mosaic-mirror.git
 cd mosaic-mirror/docs
-python -m http.server 8000
+python3 -m http.server 8000
 # open http://localhost:8000
 ```
+
+On a Mac you can also double-click `start.command` (the first time: right-click, Open). It picks a free port and opens the page.
 
 No install, no account. The picture is built on your device. Nothing is uploaded.
 The word feature downloads a 64 MB model the first time (90 MB more for your own photos). The browser keeps it for next time.
 
+The screen works like a photo booth: the whole window is the mosaic. Inside the gold frame (your print) the tiles are tiny; they grow in steps of two toward the edges, where single artworks are shown large and sharp. Every small picture is recoloured toward the colour it stands for, and the colours of the whole scene slowly rotate.
+
 What you can do:
 
-- **Snap** freezes the frame. Then zoom in, and tap any tile to see which artwork it is.
-- **Download print** saves a large image (4,096 pixels on the long side).
-- **Record 10 s** saves a short video.
-- **Full screen** turns the whole screen into the mirror. Press Enter to snap.
-- **Use my photos as tiles** swaps the museum for your own pictures (a trip, your cats, your friends).
-- **Made of…** picks the tiles with words. Type "the sea" and the mosaic is built only from the 512 artworks that look most like the sea to an AI model (a quarter of the collection, so not all of them are seascapes). Works with your own photos too.
-- **Each artwork once** (after Snap) re-cuts the picture into as many tiles as there are artworks (up to 2,048) and gives each slot a different one, placed as well as mathematically possible. It takes a few seconds. With fewer own photos than slots, each photo is used as few times as possible.
-- **Sharper** matches the pattern inside each tile, not only its average colour. On by default.
+- **Snap** (or Return) freezes the frame and zooms to your print. Zoom in further and tap any tile to see which artwork it is.
+- **Solo / Group** picks a portrait or a landscape print.
+- **Download print** saves the print at about 4,000 pixels on the long side.
+- **Each artwork once** (after Snap) gives every tile of the print a different artwork, placed as well as mathematically possible. Tile sizes stay the same. It takes a few seconds. If the print has more tiles than there are artworks, each one is used as few times as possible.
+- **Studio** (top right) holds the rest:
+  - **Made of…** picks the tiles with words. Type "the sea" and the mosaic is built only from the 512 artworks that look most like the sea to an AI model (a quarter of the collection, so not all of them are seascapes). Works with your own photos too.
+  - **Use my photos as tiles** swaps the museum for your own pictures (a trip, your cats, your friends).
+  - **Detail, Colour match, Colour shift, Grout lines, Sharper matching** (the four quarters of each tile, not only its average colour).
+  - **Record 10 s**, **Full screen**, **Change source**.
 - No camera? Use a photo, or watch the demo.
 
 ## Python version
@@ -61,9 +66,10 @@ The Python version always crops to 16:9. The browser also handles portrait camer
 4. **Go fast.** A lookup table (32x32x32 colour bins) gives 32 candidates by average colour. Only those are compared quarter by quarter.
 5. **Avoid repeats.** A tile is skipped if the same artwork already sits next door.
 6. **Stay steady.** On video, a tile is kept unless a new one is clearly better. Without this, camera noise makes the tiles flicker.
-7. **Draw.** One WebGL shader draws every tile from a single atlas image.
+7. **Draw.** One WebGL shader draws every tile from an atlas image. Big tiles come from a second atlas of 256 artworks at 256 px, so they stay sharp. The shader also recolours each tile (it moves the tile's average colour toward the colour it stands for, keeping its detail) and draws the grout.
 8. **Words.** CLIP, a model that puts pictures and text in the same space, runs in the page. The museum tiles' vectors are precomputed; your own photos are read on your device. The 512 tiles closest to your words become the library.
 9. **Each artwork once.** This is the assignment problem: up to 2,048 slots and 2,048 artworks, lowest total mismatch. It is solved exactly in the browser (shortest augmenting paths, in a Web Worker), and checked against scipy.
+10. **Booth layout.** Allowed tile sizes depend on where a tile sits: the two smallest sizes inside the print frame, bigger steps farther out, with a little randomness. Within those limits, detail decides. The colour shift is a slow hue rotation plus a saturation boost, applied to the camera picture before matching.
 
 ## Does each idea help? The tests
 
@@ -112,7 +118,7 @@ Museum art is mostly brown, cream and blue. Strong greens and purples are rare, 
 - Dark, low-contrast scenes look muddy: the texture inside the tiles is stronger than the picture.
 - Not tested on real webcam footage or on real phones yet.
 - The Python live window is slow (a few frames per second). The browser is the real-time version.
-- The app's default 10% tint blends a little of the true colour into each tile. The experiment uses no tint.
+- The app recolours tiles (40% by default) and shifts colours; the experiments use neither. The booth layout and the colour effects are visual choices; they were not tested as hypotheses.
 
 ## Credits
 

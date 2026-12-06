@@ -5,67 +5,88 @@
   "kind": "camera",
   "grid": [
    128,
-   72
+   80
   ],
-  "fps": 27.10775931791262,
-  "analyzeMs": 8.408030891388346,
-  "drawMs": 0.06652320751238158,
-  "tiles": 897,
-  "frames": 41
+  "fps": 8.714724722162314,
+  "analyzeMs": 19.522984410355907,
+  "drawMs": 0.07912920769736033,
+  "tiles": 1213,
+  "frames": 43,
+  "levels": [
+   160,
+   880,
+   146,
+   46,
+   5
+  ]
  },
  "demo": {
   "kind": "demo",
-  "fps": 29.09621614146961,
-  "analyzeMs": 7.314073513282718,
-  "drawMs": 0.04353203090753527,
-  "tiles": 1065,
-  "frames": 62
+  "grid": [
+   128,
+   80
+  ],
+  "fps": 9.497029962882701,
+  "analyzeMs": 9.24665401278643,
+  "drawMs": 0.03912720559758384,
+  "tiles": 1435,
+  "frames": 62,
+  "levels": [
+   416,
+   848,
+   126,
+   37,
+   8
+  ]
  },
- "zoom": 6.0496474644129465,
+ "print_max_tile_level": 1,
+ "canvas_covers_window": true,
+ "credit": "Inaba: Shirai Gonpachi Leaves His Home (Shirai Gonpachi hongoku o tachinoku, Inaba), section of sheet no. 12 from the se\nUtagawa Hiroshige, 1852\nSee it at the Art Institute of Chicago",
+ "zoom_view_w": 0.18291992791174108,
  "unique": {
-  "slots": 2046,
-  "distinct": 2046,
-  "ms": 10010,
-  "badge": "Each artwork used once \u00b7 2,046 artworks"
+  "print_slots": 1155,
+  "max_use": 1,
+  "allowed": 1,
+  "ms": 1932,
+  "badge": "EACH ARTWORK ONCE"
  },
  "unique_off_restores_snap": true,
- "credit": "Silk\nArtist unknown, 1650/1700\nSee it at the Art Institute of Chicago",
  "print_size": [
-  4096,
-  2385
+  4032,
+  2809
  ],
+ "solo_frame": {
+  "x": 44,
+  "y": 12,
+  "w": 44,
+  "h": 56,
+  "ratio": 0.7857142857142857
+ },
  "photo": {
   "kind": "photo",
-  "tiles": 2235
+  "tiles": 1558
  },
- "custom_tiles": 60,
+ "custom_tiles": {
+  "n": 60,
+  "hd": 60
+ },
  "words_custom": {
   "kept": 30,
-  "of": 60,
-  "first": [
-   "100352.jpg",
-   "100489.jpg",
-   "102777.jpg",
-   "105887.jpg",
-   "107938.jpg"
-  ]
+  "of": 60
  },
- "source_switch_ok": true,
  "words_museum": {
   "kept": 512,
-  "all_used_tiles_in_subset": true,
-  "sample_titles": [
-   "Fisherman's Cottage",
-   "Alpine Scene",
-   "Landscape",
-   "Canal in Venice",
-   "The Winter Sun",
-   "The Tale of Taishokan",
-   "Prout's Neck, Breaking Wave",
-   "Snow on the Sumida River"
-  ]
+  "all_used_tiles_in_subset": true
  },
- "fullscreen_aspect_ok": true,
- "phone_overflow_px": 0,
- "note": "headless Chrome, fake camera, software or virtual GPU; real devices will differ"
+ "source_switch_ok": true,
+ "phone": {
+  "grid": [
+   48,
+   64
+  ],
+  "overflow_px": 0,
+  "print_max_tile_level": 1,
+  "frozen_frame_fits": true
+ },
+ "note": "headless Chrome, fake camera, software GPU; real devices will differ"
 }

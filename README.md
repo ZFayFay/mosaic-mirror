@@ -36,11 +36,11 @@ What you can do:
 - **Solo / Group** picks a portrait or a landscape print.
 - **Download print** saves the print at about 4,000 pixels on the long side.
 - **Each artwork once** (after Snap) gives every tile of the print a different artwork, placed as well as mathematically possible. Tile sizes stay the same. It takes a few seconds. If the print has more tiles than there are artworks, each one is used as few times as possible.
-- **Studio** (top right) holds the rest:
+- **The bar at the bottom** holds the settings and your own photos (**More** has the rest):
   - **Made of…** picks the tiles with words. Type "the sea" and the mosaic is built only from the 512 artworks that look most like the sea to an AI model (a quarter of the collection, so not all of them are seascapes). Works with your own photos too.
-  - **Choose a folder of photos** swaps the museum for your own pictures: every photo in the folder and its subfolders (up to 4,096; from a bigger folder, 4,096 taken evenly across it). You can also drag a folder onto the page, or pick photos one by one. Photos are read on your device and never uploaded.
+  - **My photos (folder)** swaps the museum for your own pictures: every photo in the folder and its subfolders (up to 4,096; from a bigger folder, 4,096 taken evenly across it). You can also drag a folder onto the page, or pick photos one by one. Photos are read on your device and never uploaded.
     Apple Photos keeps its library in a package that a browser can't open as a folder: select photos in Photos, choose File > Export, and pick the export folder. HEIC photos open in Safari; in Chrome, export them as JPEG.
-  - **Detail, Colour match, Colour shift, Grout lines, Sharper matching** (the four quarters of each tile, not only its average colour).
+  - **Detail, Colour match, Colour shift, Grout, Sharper** (Sharper matches the four quarters of each tile, not only its average colour).
   - **Record 10 s**, **Full screen**, **Change source**.
 - No camera? Use a photo, or watch the demo.
 

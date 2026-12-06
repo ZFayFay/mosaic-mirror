@@ -7,16 +7,16 @@
    128,
    80
   ],
-  "fps": 10.113505497349319,
-  "analyzeMs": 16.844525102424843,
-  "drawMs": 0.07433337471720951,
-  "tiles": 1156,
+  "fps": 10.42548556170169,
+  "analyzeMs": 17.668705787656705,
+  "drawMs": 0.0650747280849922,
+  "tiles": 1168,
   "frames": 43,
   "levels": [
-   68,
-   903,
-   150,
-   45,
+   92,
+   897,
+   146,
+   46,
    5
   ]
  },
@@ -26,10 +26,10 @@
    128,
    80
   ],
-  "fps": 10.542320338492429,
-  "analyzeMs": 9.13201367441397,
-  "drawMs": 0.06986944888044039,
-  "tiles": 1423,
+  "fps": 11.015167562474188,
+  "analyzeMs": 7.769586601442946,
+  "drawMs": 0.06159862303888564,
+  "tiles": 1426,
   "frames": 62,
   "levels": [
    392,
@@ -41,13 +41,13 @@
  },
  "print_max_tile_level": 1,
  "canvas_covers_window": true,
- "credit": "For\u00eat de Compi\u00e8gne\nBerthe Morisot, 1885\nSee it at the Art Institute of Chicago",
+ "credit": "Musician Angels in Clouds (recto); Seated Cleric (verso)\nGuido Reni, n.d.\nSee it at the Art Institute of Chicago",
  "zoom_view_w": 0.18291992791174108,
  "unique": {
-  "print_slots": 1161,
+  "print_slots": 1155,
   "max_use": 1,
   "allowed": 1,
-  "ms": 1629,
+  "ms": 1520,
   "badge": "EACH ARTWORK ONCE"
  },
  "unique_off_restores_snap": true,
@@ -66,6 +66,7 @@
   "kind": "photo",
   "tiles": 1558
  },
+ "bar_visible": true,
  "folder_tiles": {
   "n": 100,
   "skipped": 0,

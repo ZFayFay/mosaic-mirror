@@ -617,7 +617,7 @@ function goLive(kind, source) {
   S.kind = kind; S.source = source; S.mode = 'live'; S.dirty = true;
   setGrid(...gridForWindow());
   for (const id of ['start']) $(id).hidden = true;
-  for (const id of ['dock', 'studioBtn']) $(id).hidden = false;
+  for (const id of ['dock', 'bar']) $(id).hidden = false;
   $('rec').hidden = !(canvas.captureStream && window.MediaRecorder);
   setFrozen(false);
 }
@@ -694,7 +694,7 @@ function goHome() {
   releaseSource();
   S.mode = 'idle'; S.frameData = null;
   setStudio(false);
-  $('start').hidden = false; $('dock').hidden = true; $('printbar').hidden = true; $('studioBtn').hidden = true; frameEl.hidden = true;
+  $('start').hidden = false; $('dock').hidden = true; $('printbar').hidden = true; $('bar').hidden = true; frameEl.hidden = true;
   msg.textContent = '';
 }
 

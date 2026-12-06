@@ -1,0 +1,21 @@
+{
+ "museum art": {
+  "tiles": 2048,
+  "median_chroma": 14.515946159997755,
+  "chroma_p90": 27.184046332148,
+  "tiles_with_chroma_over_40": 12,
+  "all_colours_within_10": 0.1775,
+  "all_colours_within_20": 0.3698,
+  "photo_pixels_within_10": 0.926239013671875
+ },
+ "NASA": {
+  "tiles": 2048,
+  "median_chroma": 15.435506331239065,
+  "chroma_p90": 38.445393619790714,
+  "tiles_with_chroma_over_40": 188,
+  "all_colours_within_10": 0.37025,
+  "all_colours_within_20": 0.6541,
+  "photo_pixels_within_10": 0.9636688232421875
+ },
+ "note": "Chroma = colourfulness in CIELAB. Coverage = share of colours with a tile mean colour within 10 or 20 CIELAB units."
+}

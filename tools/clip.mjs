@@ -2,6 +2,7 @@
 //
 //   node tools/clip.mjs tiles            -> docs/tiles/clip.bin (one int8 vector of 512 numbers per tile)
 //   node tools/clip.mjs text "a cat" ... -> prints the text vectors as JSON (used by the experiment)
+//   node tools/clip.mjs files list.txt out.bin -> float32 image vectors for a list of files (NASA set filter)
 //
 // Setup once:  cd tools && npm install
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -22,6 +23,21 @@ export function toInt8(vec) {
   const out = new Int8Array(vec.length);
   for (let i = 0; i < vec.length; i++) out[i] = Math.round((vec[i] / (m || 1)) * 127);
   return out;
+}
+
+// Unit-length image vectors for a list of files (one path per line) -> float32 file. Used to filter the NASA set.
+async function embedFiles(listPath, outPath) {
+  const paths = readFileSync(listPath, 'utf8').split('\n').filter(Boolean);
+  const proc = await AutoProcessor.from_pretrained(MODEL);
+  const model = await CLIPVisionModelWithProjection.from_pretrained(MODEL, { dtype: DTYPE });
+  const D = 512, out = new Float32Array(paths.length * D), B = 16;
+  for (let i = 0; i < paths.length; i += B) {
+    const images = await Promise.all(paths.slice(i, i + B).map((p) => RawImage.read(p)));
+    const { image_embeds } = await model(await proc(images));
+    out.set(image_embeds.data, i * D);
+    if (i % 512 === 0) console.error(`  ${i} / ${paths.length}`);
+  }
+  writeFileSync(outPath, Buffer.from(out.buffer));
 }
 
 async function embedTiles() {
@@ -61,5 +77,6 @@ async function embedText(prompts) {
 
 const [mode, ...rest] = process.argv.slice(2);
 if (mode === 'tiles') await embedTiles();
+else if (mode === 'files') await embedFiles(rest[0], rest[1]);
 else if (mode === 'text') await embedText(rest);
 else { console.error('usage: node tools/clip.mjs tiles | text "prompt" ...'); process.exit(1); }

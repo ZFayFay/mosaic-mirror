@@ -1,5 +1,5 @@
 // Runs the "each artwork once" solver off the main thread, so the page stays responsive.
-import { assignUnique, maxUses } from './assign.js?v6';
+import { assignUnique, maxUses } from './assign.js?v7';
 
 self.onmessage = (e) => {
   const { slotQLab, n, tileQLab, nTiles } = e.data;

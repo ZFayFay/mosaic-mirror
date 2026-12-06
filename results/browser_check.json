@@ -7,17 +7,17 @@
    128,
    80
   ],
-  "fps": 10.58658189526417,
-  "analyzeMs": 16.900260677237288,
-  "drawMs": 0.09975974605951414,
-  "tiles": 1099,
+  "fps": 9.665761424078436,
+  "analyzeMs": 19.080979369992864,
+  "drawMs": 0.0967161666558736,
+  "tiles": 1201,
   "frames": 43,
   "levels": [
-   0,
-   920,
-   126,
-   39,
-   8
+   128,
+   888,
+   146,
+   50,
+   4
   ]
  },
  "demo": {
@@ -26,28 +26,28 @@
    128,
    80
   ],
-  "fps": 11.300936641952037,
-  "analyzeMs": 7.6114738482161,
-  "drawMs": 0.07578490387557017,
-  "tiles": 1450,
+  "fps": 7.976223158273064,
+  "analyzeMs": 12.359367447267472,
+  "drawMs": 0.12228910451738102,
+  "tiles": 1453,
   "frames": 62,
   "levels": [
-   432,
-   852,
-   124,
+   440,
+   842,
+   126,
    37,
    8
   ]
  },
  "print_max_tile_level": 1,
  "canvas_covers_window": true,
- "credit": "Study of Valet with Coffee Pot\nFran\u00e7ois Boucher, c. 1739\nSee it at the Art Institute of Chicago",
+ "credit": "Panel\nChancay, 1000-1476\nSee it at the Art Institute of Chicago",
  "zoom_view_w": 0.18291992791174108,
  "unique": {
   "print_slots": 1170,
   "max_use": 1,
   "allowed": 1,
-  "ms": 1697,
+  "ms": 1860,
   "badge": "EACH ARTWORK ONCE"
  },
  "unique_off_restores_snap": true,
@@ -84,6 +84,24 @@
   "kept": 512,
   "all_used_tiles_in_subset": true
  },
+ "nasa": {
+  "n": 2048,
+  "hd": 256,
+  "hint": "Tiles: NASA Image and Video Library (not endorsed by NASA)."
+ },
+ "nasa_words": [
+  "Crescent-shaped Earth and Moon",
+  "Neptune in False Color",
+  "Hubble Tracks Clouds on Uranus",
+  "PIA01492",
+  "Saturn \u2026 Four Years On",
+  "Anatomy of a Busted Comet",
+  "Jupiter Temperatures--Broad Latitude",
+  "Dunes in Noachis Terra Region of Mars",
+  "Space Radar Image of Galeras Volcano, Co",
+  "Exaggerated Color East of the Great Red "
+ ],
+ "back_to_my_photos": "mine",
  "source_switch_ok": true,
  "phone": {
   "grid": [

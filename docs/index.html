@@ -64,6 +64,7 @@
   #bar label:not(.btn) { display:flex; align-items:center; gap:6px; font-size:14px; white-space:nowrap; }
   #bar input[type=range] { width:96px; }
   #bar button, #bar .btn { padding:6px 13px; font-size:14px; }
+  #tileset { font:inherit; font-size:14px; color:var(--ink); background:#0b0a08; border:1px solid var(--brass); border-radius:999px; padding:6px 12px; }
   .btn.accent { border-color:var(--brass); color:var(--brass); }
   #studio { position:fixed; right:12px; bottom:76px; width:min(310px, 92vw); background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 18px 16px; display:none; backdrop-filter:blur(10px); }
   #studio.open { display:block; }
@@ -142,8 +143,12 @@
     <label title="Match the four quarters of each tile, not only its average colour"><input id="sharp" type="checkbox" checked> Sharper</label>
   </div>
   <div class="grp">
+    <select id="tileset" aria-label="Tile set" title="Which pictures the mosaic is made of">
+      <option value="art">Tiles: Museum art</option>
+      <option value="nasa">Tiles: NASA space</option>
+      <option value="mine">My photos…</option>
+    </select>
     <label class="btn accent" title="Every photo in the folder and its subfolders becomes a tile. You can also drag a folder onto the page.">My photos (folder)<input id="folderIn" type="file" webkitdirectory multiple></label>
-    <button id="museum" hidden>Museum tiles</button>
     <form id="wordsForm" class="words" role="search">
       <input id="words" type="text" placeholder="Made of… (e.g. the sea)" maxlength="60" aria-label="Choose tiles with words">
       <button id="wordsGo" type="submit">Go</button>
@@ -173,7 +178,7 @@
 
 <div id="start">
   <h2 class="serif">See yourself in <span id="count">thousands of</span> artworks.</h2>
-  <p>Every tile is a public-domain work from the Art Institute of Chicago. The picture is built on your device. Nothing is uploaded.</p>
+  <p>Tiles are public-domain artworks from the Art Institute of Chicago, NASA space images, or your own photos. The picture is built on your device. Nothing is uploaded.</p>
   <div class="row">
     <button id="camBtn" class="primary" disabled>Start camera</button>
     <label class="btn">Use a photo<input id="photoIn" type="file" accept="image/*" disabled></label>
@@ -181,6 +186,6 @@
   </div>
   <div id="msg" role="status">Loading tiles…</div>
 </div>
-<script type="module" src="app.js?v6"></script>
+<script type="module" src="app.js?v7"></script>
 </body>
 </html>

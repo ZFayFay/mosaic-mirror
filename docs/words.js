@@ -1,5 +1,5 @@
 // Choose tiles with words. CLIP (ViT-B/32, quantized) runs in this page with transformers.js.
-// The museum tiles' image vectors are precomputed (tiles/clip.bin, made by tools/clip.mjs with the same model).
+// The built-in sets' image vectors are precomputed (clip.bin, made in Node with the same model).
 // Your own photos are embedded here, on your device, the first time you use words with them.
 // Only the model files are downloaded (once, then cached by the browser). No text or picture leaves the page.
 
@@ -44,9 +44,9 @@ export async function textVector(text, onProgress = () => {}) {
   return normalize(text_embeds.data);
 }
 
-// Unit vectors for the museum tiles: n * 512 numbers.
-export async function museumVectors(n) {
-  const buf = new Int8Array(await (await fetch('tiles/clip.bin')).arrayBuffer());
+// Unit vectors for a built-in tile set (its clip.bin): n * 512 numbers.
+export async function setVectors(dir, n) {
+  const buf = new Int8Array(await (await fetch(dir + 'clip.bin?v7')).arrayBuffer());
   const out = new Float32Array(n * D);
   for (let i = 0; i < n; i++) out.set(normalize(buf.subarray(i * D, (i + 1) * D)), i * D);
   return out;

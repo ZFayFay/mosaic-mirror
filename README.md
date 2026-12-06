@@ -38,6 +38,7 @@ What you can do:
 - **Each artwork once** (after Snap) gives every tile of the print a different artwork, placed as well as mathematically possible. Tile sizes stay the same. It takes a few seconds. If the print has more tiles than there are artworks, each one is used as few times as possible.
 - **The bar at the bottom** holds the settings and your own photos (**More** has the rest):
   - **Made of…** picks the tiles with words. Type "the sea" and the mosaic is built only from the 512 artworks that look most like the sea to an AI model (a quarter of the collection, so not all of them are seascapes). Works with your own photos too.
+  - **Tiles** picks the picture set: **Museum art** (2,048 CC0 artworks from the Art Institute of Chicago), **NASA space** (2,048 images from the NASA Image and Video Library: nebulas, planets, Earth from orbit, launches), or **My photos**. NASA images are far more colourful: they cover about twice as much of the colour space (`results/tilesets.json`).
   - **My photos (folder)** swaps the museum for your own pictures: every photo in the folder and its subfolders (up to 4,096; from a bigger folder, 4,096 taken evenly across it). You can also drag a folder onto the page, or pick photos one by one. Photos are read on your device and never uploaded.
     Apple Photos keeps its library in a package that a browser can't open as a folder: select photos in Photos, choose File > Export, and pick the export folder. HEIC photos open in Safari; in Chrome, export them as JPEG.
   - **Detail, Colour match, Vivid, Colour shift, Grout, Sharper.** Vivid stretches the contrast and boosts colour before matching (webcam pictures are flat), so an orange bag, a blue shirt and skin stay different colours. Colour shift (off by default) slowly rotates every colour together, as an effect. Sharper matches the four quarters of each tile, not only its average colour.
@@ -106,6 +107,10 @@ python tests/browser_check.py          # opens the app in headless Chrome with a
 **Real vs simulated.** Tiles and test targets are real museum images. The video used to test flicker is simulated (a still image plus noise). Browser speed was measured on a fake camera in headless Chrome, not on a real device.
 
 ## The tiles
+
+**NASA set.** Built with `python -m mosaic.build_nasa` from images.nasa.gov. NASA material is generally not under copyright in the United States; each tile keeps its credit line, shown when you tap it. This project is not endorsed by NASA. To keep the set about space rather than people, and within NASA's media guidelines, the builder searches only space and Earth-science topics, drops images whose text mentions people, portraits, logos or patches, then looks at each image: CLIP drops photos of people, charts, diagrams, text slides and logos, and the YuNet face detector drops anything with a face left (`results/nasa_filter_report.json` counts what was removed). Filters can miss; a few tiles may still show a small figure or a logo on a rocket.
+
+**Museum set.**
 
 All 2,048 tiles are works the Art Institute of Chicago marks as public domain and releases under CC0.
 See their [open access page](https://www.artic.edu/open-access/open-access-images). `docs/tiles/tiles.json` holds the title, artist and date of every tile.

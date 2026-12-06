@@ -3,9 +3,9 @@
 // Booth layout: tiny tiles inside the print frame (and wherever there is detail), tiles growing in steps of 2x
 // toward the edges of the screen, each small picture recoloured toward the colour it stands for,
 // and a slow colour shift over the whole picture.
-// '?v6' makes browsers fetch the new files after an update instead of an old saved copy.
-import { Engine } from './engine.js?v6';
-import * as words from './words.js?v6';
+// '?v7' makes browsers fetch the new files after an update instead of an old saved copy.
+import { Engine } from './engine.js?v7';
+import * as words from './words.js?v7';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('view'), msg = $('msg'), frameEl = $('frame');
@@ -23,7 +23,8 @@ const S = {
   kind: null,              // camera | photo | demo
   source: null,            // <video>, bitmap, or demo canvas
   gw: 128, gh: 80,         // fine grid (multiples of 16)
-  lib: null, museum: null, // tile libraries
+  lib: null, museum: null, // current tile library; the default (museum) set
+  sets: {}, custom: null,  // built-in tile sets loaded so far; the visitor's own photos
   engine: null,
   view: { x: 0, y: 0, w: 1, h: 1 },   // part of the grid on screen (0..1)
   frame: null,             // print frame in fine cells: { x, y, w, h }
@@ -257,17 +258,29 @@ function setShape(shape) {
 
 async function loadImage(src) { const im = new Image(); im.src = src; await im.decode(); return im; }
 
-async function loadMuseum() {
-  const info = await (await fetch('tiles/tiles.json')).json();
-  const image = await loadImage('tiles/atlas.jpg');
+// Built-in tile sets. Each lives in its own folder with the same files (tiles.json, atlas.jpg, hd.json, atlas_hd.jpg, clip.bin).
+const SETS = {
+  art: { dir: 'tiles/', prompt: 'a painting of ', linkText: 'See it at the Art Institute of Chicago',
+         credit: 'Tiles: <a href="https://www.artic.edu/open-access/open-access-images" target="_blank" rel="noopener">Art Institute of Chicago, open access (CC0)</a>.',
+         print: 'artworks: Art Institute of Chicago, open access (CC0)' },
+  nasa: { dir: 'tiles/nasa/', prompt: 'a photo of ', linkText: 'See it in the NASA library',
+          credit: 'Tiles: <a href="https://images.nasa.gov/" target="_blank" rel="noopener">NASA Image and Video Library</a> (not endorsed by NASA).',
+          print: 'images: NASA Image and Video Library (not endorsed by NASA)' },
+};
+
+async function loadSet(id) {
+  if (S.sets[id]) return S.sets[id];
+  const def = SETS[id], info = await (await fetch(def.dir + 'tiles.json?v7')).json();
+  const image = await loadImage(def.dir + 'atlas.jpg');
   const rgb = new Float64Array(info.tiles.length * 3), quarters = new Float64Array(info.tiles.length * 12);
   info.tiles.forEach((t, i) => { rgb.set(t.rgb, 3 * i); quarters.set(t.q, 12 * i); });
-  const lib = { kind: 'museum', n: info.tiles.length, cols: info.cols, rows: info.rows, tile: info.tile, rgb, quarters, meta: info.tiles, image, artworkUrl: info.artwork_url, hd: null };
+  const lib = { kind: 'set', set: id, ...def, n: info.tiles.length, cols: info.cols, rows: info.rows, tile: info.tile, rgb, quarters,
+                meta: info.tiles, image, artworkUrl: info.artwork_url, hd: null };
   // the HD set loads in the background; the wall works without it
   (async () => {
     try {
-      const hd = await (await fetch('tiles/hd.json')).json();
-      lib.hd = { ids: hd.ids, cols: hd.cols, tile: hd.tile, image: await loadImage('tiles/atlas_hd.jpg') };
+      const hd = await (await fetch(def.dir + 'hd.json?v7')).json();
+      lib.hd = { ids: hd.ids, cols: hd.cols, tile: hd.tile, image: await loadImage(def.dir + 'atlas_hd.jpg') };
       if (S.lib === lib) {
         uploadHd(lib);
         if (S.mode === 'live') { makeEngine(); S.dirty = true; }
@@ -275,7 +288,23 @@ async function loadMuseum() {
       }
     } catch (e) { console.warn('HD tiles not loaded', e); }
   })();
+  S.sets[id] = lib;
   return lib;
+}
+
+// The tile set menu: Art, NASA, and "My photos" once the visitor has picked some.
+async function chooseSet(value) {
+  const hint = $('hint');
+  if (value === 'mine') { if (S.custom) useLibrary(S.custom); else $('folderIn').click(); syncSetMenu(); return; }
+  try {
+    if (!S.sets[value]) hint.textContent = 'Loading tiles…';
+    useLibrary(await loadSet(value));
+  } catch (e) { console.error(e); hint.textContent = 'Those tiles could not be loaded.'; }
+}
+function syncSetMenu() {
+  const sel = $('tileset');
+  sel.querySelector('option[value="mine"]').textContent = S.custom ? `My photos (${S.custom.n.toLocaleString()})` : 'My photos…';
+  sel.value = S.lib.kind === 'custom' ? 'mine' : S.lib.set;
 }
 
 // Build a tile library from the visitor's own pictures (picked one by one, as a folder, or dropped).
@@ -361,6 +390,7 @@ async function loadOwnPhotos(files) {
   const hint = $('hint');
   try {
     const lib = await libraryFromFiles(files, (i, n) => { hint.textContent = `Reading your photos… ${i.toLocaleString()} of ${n.toLocaleString()}`; });
+    S.custom = lib;
     useLibrary(lib);
     if (lib.skipped) hint.textContent += ` ${lib.skipped} ${lib.skipped === 1 ? 'file' : 'files'} could not be read (HEIC photos open in Safari).`;
   } catch (err) { hint.textContent = err.message; }
@@ -394,8 +424,8 @@ function makeEngine() {
 
 function showHint() {
   const L = S.lib, hint = $('hint');
-  let text = L.kind === 'museum'
-    ? 'Tiles: <a href="https://www.artic.edu/open-access/open-access-images" target="_blank" rel="noopener">Art Institute of Chicago, open access (CC0)</a>.'
+  let text = L.kind === 'set'
+    ? L.credit
     : `Tiles: ${L.n.toLocaleString()} of your own pictures. They stay on this device.` + (L.n < 200 ? ' Add 200 or more for a sharper result.' : '');
   if (S.subset) text += ` Made of <b>${escapeHtml(S.wordsText)}</b>: the ${S.subset.length.toLocaleString()} closest tiles.`;
   hint.innerHTML = text;
@@ -407,7 +437,7 @@ function useLibrary(lib) {
   S.subset = null; S.wordsText = ''; $('wordsClear').hidden = true;
   uploadAtlas(lib);
   makeEngine();
-  $('museum').hidden = lib.kind === 'museum';
+  syncSetMenu();
   showHint();
   S.dirty = true;
   if (S.frameData && S.mode !== 'idle') reanalyze();
@@ -531,7 +561,7 @@ function runUnique() {
   ids.forEach((c, k) => q.set(e.slotQLab.subarray(12 * c, 12 * c + 12), 12 * k));
   setBadge(`PLACING ${n.toLocaleString()} ARTWORKS… (5–20 S)`);
   $('save').disabled = true;
-  worker = new Worker('assign-worker.js?v6', { type: 'module' });
+  worker = new Worker('assign-worker.js?v7', { type: 'module' });
   worker.onmessage = (m) => {
     if (job !== uniqueJob || S.mode !== 'frozen') return;
     e.setTilesAt(ids, m.data.tiles);
@@ -567,13 +597,13 @@ async function applyWords(text) {
   $('wordsGo').disabled = true;
   try {
     say('Reading your words…');
-    const tv = await words.textVector((L.kind === 'museum' ? 'a painting of ' : 'a photo of ') + text, say);
+    const tv = await words.textVector((L.kind === 'set' ? L.prompt : 'a photo of ') + text, say);
     if (S.lib !== L) throw new Error('library changed');            // the visitor switched tiles while we waited
-    const vec = L.vectors || (L.kind === 'museum' ? await words.museumVectors(L.n) : await words.photoVectors(L.image, L.n, L.cols, L.tile, say));
+    const vec = L.vectors || (L.kind === 'set' ? await words.setVectors(L.dir, L.n) : await words.photoVectors(L.image, L.n, L.cols, L.tile, say));
     L.vectors = vec;
     if (S.lib !== L) throw new Error('library changed');
     const want = +$('keep').value;
-    const keep = L.kind === 'museum' ? Math.min(want, L.n) : Math.min(want, Math.max(8, Math.round(L.n / 2)));
+    const keep = L.kind === 'set' ? Math.min(want, L.n) : Math.min(want, Math.max(8, Math.round(L.n / 2)));
     S.subset = words.closest(L.vectors, L.n, tv, keep);
     S.wordsText = text;
     $('wordsClear').hidden = false;
@@ -762,7 +792,7 @@ function savePrint() {
   const parts = [];
   if (S.unique && S.uniqueInfo) parts.push(S.uniqueInfo.uses === 1 ? 'each artwork used once' : `each used at most ${S.uniqueInfo.uses} times`);
   if (S.subset) parts.push(`made of “${S.wordsText}”`);
-  if (S.lib.kind === 'museum') parts.push('artworks: Art Institute of Chicago, open access (CC0)');
+  if (S.lib.kind === 'set') parts.push(S.lib.print);
   c.fillText(parts.join(' · '), out.width - strip * 0.5, canvas.height + strip / 2);
   S.lastPrint = [out.width, out.height];
   out.toBlob((b) => download(b, 'mosaic-mirror-print.png'), 'image/png');
@@ -852,10 +882,10 @@ function showCredit(px, py) {
   const box = $('credit');
   box.textContent = '';
   const title = document.createElement('b'); title.textContent = m.t; box.appendChild(title);
-  if (S.lib.kind === 'museum') {
+  if (S.lib.kind === 'set') {
     const who = document.createElement('span'); who.textContent = [m.a, m.d].filter(Boolean).join(', '); box.appendChild(who);
     const a = document.createElement('a');
-    a.href = S.lib.artworkUrl + m.id; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'See it at the Art Institute of Chicago';
+    a.href = S.lib.artworkUrl + encodeURIComponent(m.id); a.target = '_blank'; a.rel = 'noopener'; a.textContent = S.lib.linkText;
     box.appendChild(a);
   }
   box.hidden = false;
@@ -877,7 +907,7 @@ $('snap').onclick = () => S.mode === 'live' && setFrozen(true);
 $('back').onclick = () => setFrozen(false);
 $('save').onclick = savePrint;
 $('rec').onclick = record;
-$('museum').onclick = () => useLibrary(S.museum);
+$('tileset').onchange = (e) => chooseSet(e.target.value);
 for (const id of ['tilesIn', 'folderIn']) $(id).onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) await loadOwnPhotos(files); };
 // Detail changes which tiles exist, so it re-runs the match. Colour match and grout only change how tiles are drawn.
 $('detail').oninput = () => { S.dirty = true; if (S.mode === 'frozen') reanalyze(); };
@@ -920,9 +950,11 @@ addEventListener('drop', async (e) => {
   if (!gl) { msg.textContent = 'This browser does not support WebGL 2, which the mosaic needs.'; return; }
   try {
     initGL();
-    S.museum = await loadMuseum();
+    const first = SETS[params.get('tiles')] ? params.get('tiles') : 'art';
+    S.museum = await loadSet(first);
     S.lib = S.museum;
     uploadAtlas(S.lib);
+    syncSetMenu(); showHint();
     $('count').textContent = S.lib.n.toLocaleString();
     msg.textContent = '';
     $('fps').hidden = !params.has('debug');

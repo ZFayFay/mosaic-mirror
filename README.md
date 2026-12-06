@@ -75,6 +75,17 @@ The hypotheses and the pass/fail rules were written and committed **before** the
 Results, with intervals: round 1 [`results/RESULTS.md`](results/RESULTS.md), round 2 [`results/RESULTS_round2.md`](results/RESULTS_round2.md).
 
 **Not everything passed.** Three claims passed their rule and two failed. The quadtree is one of the failures: by the colour-error metric it is worse than a plain grid with the same number of tiles. It stays in the app because of how it looks, not because the number supports it. The results file explains each verdict.
+
+**Round 2** (5 of 7 passed):
+
+- Matching the four quarters of each tile cuts the error by 15% (12% at a finer scale). It is now the default.
+- Word search finds the right artworks: tiles whose titles match the words are about 10 times more common among the top 50 than in the collection.
+- "Each artwork once" places artworks 14% better than a simple greedy method, and 25% better than a stronger one. But using every artwork once more than doubles the error versus allowing repeats. It is a choice for prints, not the default.
+- Variable tile sizes failed again, even with the better matching.
+
+![Target, mean colour, quarter matching, each artwork once, made of "the sea"](results/examples_round2.jpg)
+
+*Left to right: target, round-1 matching, quarter matching, each artwork once, made of "the sea". All with about 2,000 tiles.*
 Every number there is written by `experiments/run_experiment.py` into `results/results.json`.
 
 ```bash

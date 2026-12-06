@@ -290,7 +290,7 @@ function runUnique() {
   const n = fitSlotsToTiles();
   S.stats.tiles = n;
   draw();
-  $('badge').textContent = 'Finding the best place for every artwork…';
+  $('badge').textContent = `Placing ${n.toLocaleString()} artworks, each once… (can take 5–15 s)`;
   $('save').disabled = true;
   worker = new Worker('assign-worker.js', { type: 'module' });
   worker.onmessage = (m) => {

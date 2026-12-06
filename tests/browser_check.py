@@ -71,6 +71,9 @@ def main():
         report["unique"] = page.evaluate("""(() => { const e = __mosaic.engine, t = [...e.tiles.slice(0, e.count)];
             return { slots: e.count, distinct: new Set(t).size, ms: Math.round(__mosaic.uniqueInfo.ms), badge: document.getElementById('badge').textContent }; })()""")
         page.screenshot(path=str(OUT / "4b_unique.png"))
+        before = report["unique"]["slots"]
+        page.click("#unique")                                    # off again: the snapped print comes back
+        report["unique_off_restores_snap"] = page.evaluate("__mosaic.engine.count") != before and page.evaluate("!document.getElementById('detail').disabled")
         report["credit"] = page.inner_text("#credit")
         page.screenshot(path=str(OUT / "4_frozen_zoom.png"))
         with page.expect_download() as dl:

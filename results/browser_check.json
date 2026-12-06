@@ -7,28 +7,29 @@
    128,
    72
   ],
-  "fps": 24.776351009817144,
-  "analyzeMs": 9.90422340555311,
-  "drawMs": 0.05366695005417736,
-  "tiles": 936,
+  "fps": 27.10775931791262,
+  "analyzeMs": 8.408030891388346,
+  "drawMs": 0.06652320751238158,
+  "tiles": 897,
   "frames": 41
  },
  "demo": {
   "kind": "demo",
-  "fps": 26.579267072806477,
-  "analyzeMs": 9.451284755964348,
-  "drawMs": 0.168870435232497,
-  "tiles": 1050,
+  "fps": 29.09621614146961,
+  "analyzeMs": 7.314073513282718,
+  "drawMs": 0.04353203090753527,
+  "tiles": 1065,
   "frames": 62
  },
  "zoom": 6.0496474644129465,
  "unique": {
-  "slots": 1119,
-  "distinct": 1119,
-  "ms": 1920,
-  "badge": "Each artwork used once \u00b7 1,119 artworks"
+  "slots": 2046,
+  "distinct": 2046,
+  "ms": 10010,
+  "badge": "Each artwork used once \u00b7 2,046 artworks"
  },
- "credit": "Mount for Last Poppies\nTheodore Roussel, 1897\u201399\nSee it at the Art Institute of Chicago",
+ "unique_off_restores_snap": true,
+ "credit": "Silk\nArtist unknown, 1650/1700\nSee it at the Art Institute of Chicago",
  "print_size": [
   4096,
   2385

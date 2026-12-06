@@ -28,7 +28,7 @@ On a Mac you can also double-click `start.command` (the first time: right-click,
 No install, no account. The picture is built on your device. Nothing is uploaded.
 The word feature downloads a 64 MB model the first time (90 MB more for your own photos). The browser keeps it for next time.
 
-The screen works like a photo booth: the whole window is the mosaic. Inside the gold frame (your print) the tiles are tiny; they grow in steps of two toward the edges, where single artworks are shown large and sharp. Every small picture is recoloured toward the colour it stands for, and the colours of the whole scene slowly rotate.
+The screen works like a photo booth: the whole window is the mosaic. Inside the gold frame (your print) the tiles are tiny; they grow in steps of two toward the edges, where single artworks are shown large and sharp. Every small picture is recoloured toward the colour it stands for (the museum's art is mostly muted, so this is what lets bright clothes stay bright).
 
 What you can do:
 
@@ -40,7 +40,7 @@ What you can do:
   - **Made of…** picks the tiles with words. Type "the sea" and the mosaic is built only from the 512 artworks that look most like the sea to an AI model (a quarter of the collection, so not all of them are seascapes). Works with your own photos too.
   - **My photos (folder)** swaps the museum for your own pictures: every photo in the folder and its subfolders (up to 4,096; from a bigger folder, 4,096 taken evenly across it). You can also drag a folder onto the page, or pick photos one by one. Photos are read on your device and never uploaded.
     Apple Photos keeps its library in a package that a browser can't open as a folder: select photos in Photos, choose File > Export, and pick the export folder. HEIC photos open in Safari; in Chrome, export them as JPEG.
-  - **Detail, Colour match, Colour shift, Grout, Sharper** (Sharper matches the four quarters of each tile, not only its average colour).
+  - **Detail, Colour match, Vivid, Colour shift, Grout, Sharper.** Vivid stretches the contrast and boosts colour before matching (webcam pictures are flat), so an orange bag, a blue shirt and skin stay different colours. Colour shift (off by default) slowly rotates every colour together, as an effect. Sharper matches the four quarters of each tile, not only its average colour.
   - **Record 10 s**, **Full screen**, **Change source**.
 - No camera? Use a photo, or watch the demo.
 
@@ -119,7 +119,7 @@ Museum art is mostly brown, cream and blue. Strong greens and purples are rare, 
 - Dark, low-contrast scenes look muddy: the texture inside the tiles is stronger than the picture.
 - Not tested on real webcam footage or on real phones yet.
 - The Python live window is slow (a few frames per second). The browser is the real-time version.
-- The app recolours tiles (40% by default) and shifts colours; the experiments use neither. The booth layout and the colour effects are visual choices; they were not tested as hypotheses.
+- The app recolours tiles (65% by default) and boosts contrast and colour (Vivid); the experiments use neither. The booth layout and the colour effects are visual choices; they were not tested as hypotheses.
 
 ## Credits
 

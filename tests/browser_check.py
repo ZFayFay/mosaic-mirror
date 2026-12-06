@@ -104,7 +104,7 @@ def main():
         page.click("#group")
 
         # photo as the subject
-        page.goto(url + "?noshift")
+        page.goto(url)
         page.wait_for_function("window.__mosaic && window.__mosaic.museum")
         page.set_input_files("#photoIn", str(targets[0]))
         page.wait_for_function("window.__mosaic.kind === 'photo' && window.__mosaic.stats.tiles > 0")

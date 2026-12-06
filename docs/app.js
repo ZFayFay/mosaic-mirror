@@ -3,8 +3,9 @@
 // Booth layout: tiny tiles inside the print frame (and wherever there is detail), tiles growing in steps of 2x
 // toward the edges of the screen, each small picture recoloured toward the colour it stands for,
 // and a slow colour shift over the whole picture.
-import { Engine } from './engine.js';
-import * as words from './words.js';
+// '?v6' makes browsers fetch the new files after an update instead of an old saved copy.
+import { Engine } from './engine.js?v6';
+import * as words from './words.js?v6';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('view'), msg = $('msg'), frameEl = $('frame');
@@ -14,7 +15,8 @@ const MAX_LEVEL = 4;                 // biggest tile = 16 x 16 fine cells
 const HD_FROM = 3;                   // tiles of 8 x 8 cells and more use the high-resolution set
 const CELL_CSS = +(params.get('cell') || 11);   // size of the smallest tile on screen, in CSS pixels
 const SHIFT_PERIOD = 45;             // seconds for one full turn of the colour shift
-const SHIFT_SAT = 1.55;              // colour boost while shifting
+const SHIFT_SAT = 1.25;              // colour boost while shifting
+const VIVID_SAT = 1.35;              // "Vivid": colour boost after stretching the contrast
 
 const S = {
   mode: 'idle',            // idle | live | frozen
@@ -455,7 +457,29 @@ function applyShift(px, t) {
   }
 }
 
-// Fill the grid with the source ("cover" crop), shrink it in two steps, then shift its colours if asked.
+// "Vivid": webcam pictures are flat. Stretch the brightness so the darkest 2% become black and the brightest 2%
+// white (the same stretch for R, G and B, so hues stay put), then boost colour. The stretch is smoothed over
+// frames so it does not pump. This helps an orange bag, a blue shirt and skin come out as different colours.
+const levels = { lo: 0, hi: 255 };
+function applyVivid(px, smooth) {
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < px.length; i += 4) hist[(px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8]++;
+  const n = px.length / 4;
+  let acc = 0, lo = 0, hi = 255;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.02) { lo = v; break; } }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.02) { hi = v; break; } }
+  if (hi - lo < 40) { const m = (hi + lo) / 2; lo = m - 20; hi = m + 20; }        // never stretch a flat picture to noise
+  const k = smooth ? 0.15 : 1;
+  levels.lo += k * (lo - levels.lo); levels.hi += k * (hi - levels.hi);
+  const a = 255 / (levels.hi - levels.lo), b = -levels.lo * a, M = shiftMatrix(0, VIVID_SAT);
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i] * a + b, g = px[i + 1] * a + b, bl = px[i + 2] * a + b;
+    px[i] = M[0] * r + M[1] * g + M[2] * bl; px[i + 1] = M[3] * r + M[4] * g + M[5] * bl; px[i + 2] = M[6] * r + M[7] * g + M[8] * bl;
+  }
+}
+
+// Fill the grid with the source ("cover" crop), shrink it in two steps, then boost and shift its colours if asked.
 function sample() {
   const [sw, sh] = sourceSize(), ar = S.gw / S.gh;
   let cw = sw, ch = sh;
@@ -466,6 +490,7 @@ function sample() {
   midCtx.restore();
   smallCtx.drawImage(mid, 0, 0, small.width, small.height);
   const px = smallCtx.getImageData(0, 0, small.width, small.height).data;
+  if ($('vivid').checked) applyVivid(px, S.kind !== 'photo');
   if ($('shift').checked) applyShift(px, (performance.now() - S.t0) / 1000);
   return px;
 }
@@ -506,7 +531,7 @@ function runUnique() {
   ids.forEach((c, k) => q.set(e.slotQLab.subarray(12 * c, 12 * c + 12), 12 * k));
   setBadge(`PLACING ${n.toLocaleString()} ARTWORKS… (5–20 S)`);
   $('save').disabled = true;
-  worker = new Worker('assign-worker.js', { type: 'module' });
+  worker = new Worker('assign-worker.js?v6', { type: 'module' });
   worker.onmessage = (m) => {
     if (job !== uniqueJob || S.mode !== 'frozen') return;
     e.setTilesAt(ids, m.data.tiles);
@@ -857,7 +882,7 @@ for (const id of ['tilesIn', 'folderIn']) $(id).onchange = async (e) => { const 
 // Detail changes which tiles exist, so it re-runs the match. Colour match and grout only change how tiles are drawn.
 $('detail').oninput = () => { S.dirty = true; if (S.mode === 'frozen') reanalyze(); };
 $('sharp').onchange = () => { S.dirty = true; if (S.mode === 'frozen') reanalyze(); };
-$('shift').onchange = () => { S.dirty = true; };
+for (const id of ['shift', 'vivid']) $(id).onchange = () => { S.dirty = true; if (S.mode === 'frozen') S.dirty = true; };
 $('unique').onclick = () => S.mode === 'frozen' && setUnique(!S.unique);
 $('wordsForm').onsubmit = (e) => { e.preventDefault(); applyWords($('words').value); };
 $('wordsClear').onclick = clearWords;
@@ -901,7 +926,8 @@ addEventListener('drop', async (e) => {
     $('count').textContent = S.lib.n.toLocaleString();
     msg.textContent = '';
     $('fps').hidden = !params.has('debug');
-    if (params.has('noshift')) $('shift').checked = false;
+    if (params.has('shift')) $('shift').checked = true;
+    if (params.has('novivid')) $('vivid').checked = false;
     $('demoBtn').disabled = false; $('photoIn').disabled = false;
     $('camBtn').disabled = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     requestAnimationFrame(loop);

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mosaic Mirror</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='4' height='4' fill='%230f0e0c'/%3E%3Crect x='0' y='0' width='2' height='2' fill='%23d9a441'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23efe9dc'/%3E%3Crect x='3' y='3' width='1' height='1' fill='%239c9484'/%3E%3C/svg%3E">
@@ -134,8 +135,9 @@
 <div id="bar" hidden>
   <div class="grp">
     <label title="How many small tiles: more detail = more, smaller tiles">Detail <input id="detail" type="range" min="2" max="24" step="0.5" value="20"></label>
-    <label title="How strongly each small picture is recoloured toward the colour it stands for">Colour match <input id="tint" type="range" min="0" max="100" step="1" value="40"></label>
-    <label title="Slowly rotate the colours of the whole picture"><input id="shift" type="checkbox" checked> Colour shift</label>
+    <label title="How strongly each small picture is recoloured toward the colour it stands for">Colour match <input id="tint" type="range" min="0" max="100" step="1" value="65"></label>
+    <label title="Stretch contrast and boost colour before matching, so different colours stay different"><input id="vivid" type="checkbox" checked> Vivid</label>
+    <label title="Slowly rotate the colours of the whole picture (an effect: everything changes hue together)"><input id="shift" type="checkbox"> Colour shift</label>
     <label><input id="gaps" type="checkbox" checked> Grout</label>
     <label title="Match the four quarters of each tile, not only its average colour"><input id="sharp" type="checkbox" checked> Sharper</label>
   </div>
@@ -179,6 +181,6 @@
   </div>
   <div id="msg" role="status">Loading tiles…</div>
 </div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v6"></script>
 </body>
 </html>

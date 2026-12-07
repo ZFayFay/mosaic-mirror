@@ -1,5 +1,7 @@
 # Mosaic Mirror
 
+**Write-up:** [I rebuilt an Art Basel photo booth. Eight of my twelve ideas survived.](https://medium.com/@faycal.zouine.usa/i-rebuilt-an-art-basel-photo-booth-eight-of-my-twelve-ideas-survived-a9635b48c2a8) (Medium)
+
 A mirror that rebuilds you out of 2,048 artworks.
 
 Point your webcam at yourself. Every part of the picture is replaced by a small painting, print or textile whose colour matches. From far away you see yourself. Up close you see the art.

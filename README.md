@@ -4,6 +4,8 @@
 
 A mirror that rebuilds you out of 2,048 artworks.
 
+**Original work:** the idea comes from **UNK x YOU** by Jeremy Michael Taylor ([UNKANIVALI](https://www.unkanivali.com), [@unkanivali](https://www.instagram.com/unkanivali/)), the live photomosaic booth I saw during Art Basel week in Miami, December 2026. All credit for the concept goes to him. This repo is my independent rebuild.
+
 Point your webcam at yourself. Every part of the picture is replaced by a small painting, print or textile whose colour matches. From far away you see yourself. Up close you see the art.
 
 ![Target, uniform grid, and the full method](results/examples.jpg)
@@ -130,7 +132,7 @@ Museum art is mostly brown, cream and blue. Strong greens and purples are rare, 
 
 ## Credits
 
-Inspired by the "UNK x YOU" photo booth (unkanivali.com) seen during Art Basel week in Miami, December 2026.
+Original concept: **UNK x YOU** by Jeremy Michael Taylor, the generative artist behind UNKANIVALI (Miami Beach). Website: [unkanivali.com](https://www.unkanivali.com). Instagram: [@unkanivali](https://www.instagram.com/unkanivali/). I saw the booth at his stand during Art Basel week in Miami, December 2026.
 This is an independent rebuild. It uses no code, images or branding from that work.
 
 Code: MIT licence. Tile images: CC0, Art Institute of Chicago.
